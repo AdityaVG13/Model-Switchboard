@@ -40,5 +40,8 @@ extension GatewayConfig.Connection {
             GatewayConfig.looksLikeSSHOption(sshHost)
                 || (!sshUser.isEmpty && GatewayConfig.looksLikeSSHOption(sshUser))
         }
+
+        public static let unsafeDestinationMessage =
+            "SSH user/host cannot start with '-' (would be parsed as an ssh option)."
     }
 }

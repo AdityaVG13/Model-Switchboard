@@ -6,12 +6,6 @@ extension GatewayHub {
         runtime.tunnel?.instanceID == tunnelID && runtime.tunnelState.isEstablished
     }
 
-    func applyForwardedPorts(_ forwarded: [Int: Int], to runtime: GatewayRuntime) {
-        if runtime.forwardedPorts != forwarded {
-            runtime.forwardedPorts = forwarded
-        }
-    }
-
     func runningForwardPorts(in runtime: GatewayRuntime) -> Set<Int> {
         Set(
             runtime.store.statuses.boardVisible

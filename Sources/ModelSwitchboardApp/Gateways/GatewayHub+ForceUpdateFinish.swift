@@ -1,5 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension GatewayHub {
     func failMissingDeployTarget(_ runtime: GatewayRuntime) async {

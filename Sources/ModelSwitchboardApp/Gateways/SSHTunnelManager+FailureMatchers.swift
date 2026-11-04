@@ -1,6 +1,9 @@
 import Foundation
 
 extension SSHTunnelManager {
+    static let sshAuthFailedMessage =
+        "SSH auth failed. BatchMode needs a passphrase-less key or one loaded in an agent - run ssh-add, or set an identity file/agent for this gateway."
+
     static let failureMatchers: [FailureMatcher] = [
         FailureMatcher(
             needles: [
@@ -12,12 +15,12 @@ extension SSHTunnelManager {
         ),
         FailureMatcher(
             needles: ["permission denied ("],
-            message: "SSH auth failed. BatchMode needs a passphrase-less key or one loaded in an agent - run ssh-add, or set an identity file/agent for this gateway.",
+            message: sshAuthFailedMessage,
             requireAll: false
         ),
         FailureMatcher(
             needles: ["permission denied", "publickey"],
-            message: "SSH auth failed. BatchMode needs a passphrase-less key or one loaded in an agent - run ssh-add, or set an identity file/agent for this gateway.",
+            message: sshAuthFailedMessage,
             requireAll: true
         ),
         FailureMatcher(

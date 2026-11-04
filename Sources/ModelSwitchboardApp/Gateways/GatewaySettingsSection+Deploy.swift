@@ -5,7 +5,10 @@ import ModelSwitchboardCore
 extension GatewaySettingsSection {
     @ViewBuilder
     func deploySection(config: GatewayConfig) -> some View {
-        let sshReady = isSSHDeployReady(config)
+        let sshReady: Bool = {
+            guard case .ssh(let ssh) = config.connection else { return false }
+            return GatewayHub.sshDeployTarget(ssh) != nil
+        }()
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 deployButton(

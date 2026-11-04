@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import ModelSwitchboardCore
 
 extension SSHTunnelManager {
     static func loopbackAddress(port: UInt16) -> sockaddr_in {

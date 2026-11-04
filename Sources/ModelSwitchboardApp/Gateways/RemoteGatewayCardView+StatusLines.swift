@@ -4,16 +4,8 @@ import ModelSwitchboardCore
 extension RemoteGatewayCardView {
     @ViewBuilder
     func statusLines(agentStale: Bool, metrics: HostMetricsPayload?) -> some View {
-        if let message = runtime.forceUpdatePhase.failureMessage {
-            Text(message)
-                .font(.system(size: 10.5))
-                .foregroundStyle(DashboardTheme.stopRed)
-                .fixedSize(horizontal: false, vertical: true)
-        } else if let step = runtime.forceUpdatePhase.updatingStep {
-            Text(step)
-                .font(.system(size: 10.5))
-                .foregroundStyle(theme.sub)
-                .fixedSize(horizontal: false, vertical: true)
+        if runtime.forceUpdatePhase != .idle {
+            GatewayForceUpdateStatus(phase: runtime.forceUpdatePhase, theme: theme)
         } else if agentStale, !entry.unsupported {
             Text(GatewayConnectionBadge.help(
                 for: runtime,

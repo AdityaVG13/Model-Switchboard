@@ -167,6 +167,41 @@ private func withTestDefaults(_ body: @MainActor (UserDefaults, String) throws -
     }
 }
 
+/// Idle auto-refresh is 10 minutes, so opening the dashboard must re-fetch any
+/// board older than the open-refresh window -- otherwise a model started from
+/// the CLI (or on a gateway by another client) stays invisible until the next
+/// tick. Fresh, in-flight, and tunnel-less SSH stores are left alone.
+@MainActor
+@Test func dashboardOpenRefreshesOnlyStaleReachableStores() throws {
+    try withTestDefaults { defaults, service in
+        let hub = makeHub(defaults: defaults, keychainService: service)
+        let direct = GatewayConfig.direct(name: "Spark", baseURL: "http://10.0.0.9:8877")
+        let busy = GatewayConfig.direct(name: "Busy", baseURL: "http://10.0.0.10:8877")
+        let tunneled = GatewayConfig.ssh(name: "Lab", sshUser: "a", sshHost: "lab.invalid")
+        for config in [direct, busy, tunneled] { hub.upsertGateway(config, token: "") }
+        defer { for config in [direct, busy, tunneled] { hub.removeGateway(id: config.id) } }
+
+        let now = Date.now
+        let window = GatewayHub.openRefreshMaxAgeSeconds
+        hub.localStore.lastUpdated = now.addingTimeInterval(-(window + 1))
+        let directStore = try #require(hub.runtime(id: direct.id)).store
+        directStore.lastUpdated = now.addingTimeInterval(-(window - 1))
+        let busyStore = try #require(hub.runtime(id: busy.id)).store
+        busyStore.refreshState = .refreshing()
+        let lab = try #require(hub.runtime(id: tunneled.id))
+
+        #expect(hub.storesNeedingOpenRefresh(now: now).map(\.gateway.id) == [hub.localStore.gateway.id])
+
+        directStore.lastUpdated = now.addingTimeInterval(-(window + 1))
+        let labTunnelID = try #require(lab.tunnel?.instanceID)
+        hub.tunnelStateChanged(gatewayID: tunneled.id, tunnelID: labTunnelID, state: .established)
+        #expect(
+            hub.storesNeedingOpenRefresh(now: now).map(\.gateway.id)
+                == [hub.localStore.gateway.id, direct.id, tunneled.id]
+        )
+    }
+}
+
 @MainActor
 @Test func tunnelFailureRoutesDiagnosticToThatStoreOnly() throws {
     try withTestDefaults { defaults, service in
@@ -280,31 +315,6 @@ private func withTestDefaults(_ body: @MainActor (UserDefaults, String) throws -
         #expect(after === before)
         #expect(after.store.controllerBaseURL == "http://10.0.0.9:8877")
         #expect(GatewayConfigStore.load(from: defaults).first?.name == "Lab Box")
-    }
-}
-
-
-@MainActor
-@Test func discardLiveStatusForForceUpdateClearsBoard() throws {
-    try withTestDefaults { defaults, service in
-        let hub = makeHub(defaults: defaults, keychainService: service)
-        let config = GatewayConfig.direct(name: "Spark", baseURL: "http://10.0.0.9:8877")
-        hub.upsertGateway(config, token: "")
-        defer { hub.removeGateway(id: config.id) }
-
-        let runtime = try #require(hub.remoteRuntimes.first)
-        runtime.store.statuses = [
-            ModelFixtures.profileStatus(profile: "stale", port: "8000", running: true, ready: true)
-        ]
-        runtime.store.lastUpdated = Date()
-        runtime.store.refreshState = .failed(message: "stale")
-
-        runtime.store.discardLiveStatusForForceUpdate()
-
-        #expect(runtime.store.statuses.isEmpty)
-        #expect(runtime.store.lastUpdated == nil)
-        #expect(runtime.store.refreshState == .idle)
-        #expect(runtime.store.lastError == nil)
     }
 }
 

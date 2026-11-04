@@ -1,5 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension GatewayHub {
     func teardown(_ runtime: GatewayRuntime) {

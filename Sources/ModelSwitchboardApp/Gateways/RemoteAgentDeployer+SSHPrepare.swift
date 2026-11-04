@@ -1,6 +1,5 @@
 import Foundation
 import ModelSwitchboardCore
-import OSLog
 
 extension RemoteAgentDeployer {
     func preparedSSHProcess(
@@ -8,7 +7,7 @@ extension RemoteAgentDeployer {
         remoteCommand: String
     ) -> (Process, Pipe, Pipe, Pipe) {
         let arguments = SSHInvocation.arguments(
-            to: SSHInvocation.Target(ssh),
+            to: ssh,
             extraOptions: ["-o", "ConnectTimeout=10"],
             remoteCommand: remoteCommand
         )

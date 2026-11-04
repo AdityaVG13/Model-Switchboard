@@ -1,9 +1,6 @@
 import Foundation
 
 extension SSHTunnelManager {
-    /// One `ssh -O` control invocation, awaited without blocking the
-    /// cooperative pool.
-    ///
     /// SAFETY (concurrency contract): a ControlMaster socket can be alive but
     /// stalled, making `ssh -O` block on network I/O with no internal timeout.
     /// Synchronous `waitUntilExit()` here would pin a cooperative thread for
@@ -17,23 +14,14 @@ extension SSHTunnelManager {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
-        let exited = AsyncStream<Void>.makeStream()
-        process.terminationHandler = { _ in
-            exited.continuation.yield(())
-            exited.continuation.finish()
-        }
+        let exited = SSHInvocation.makeExitStream(process)
         do {
             try process.run()
         } catch {
             return false
         }
-        let deadlineProcess = process
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.controlCommandTimeout) {
-            if deadlineProcess.isRunning {
-                deadlineProcess.terminate()
-            }
-        }
-        for await _ in exited.stream { break }
+        SSHInvocation.armDeadline(process, timeout: Self.controlCommandTimeout)
+        await SSHInvocation.waitForExit(exited)
         return process.terminationStatus == 0
     }
 

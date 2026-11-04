@@ -16,7 +16,7 @@ extension GatewayHub {
     ) async throws -> RemoteAgentDeployer.Result {
         { ssh, useTailscale, profilesDirectory in
             try await RemoteAgentDeployer().deploy(
-                to: ssh, useTailscale: useTailscale, profilesDirectory: profilesDirectory)
+                to: ssh, useTailscale: useTailscale, profilesDirectory: profilesDirectory, upgrade: true)
         }
     }
 }

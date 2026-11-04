@@ -1,20 +1,10 @@
 import SwiftUI
-import ModelSwitchboardCore
 
 extension RemoteGatewaySectionView {
     @ViewBuilder
     var forceUpdateStatus: some View {
-        if let message = runtime.forceUpdatePhase.failureMessage {
-            Text(message)
-                .font(.system(size: 10.5))
-                .foregroundStyle(DashboardTheme.stopRed)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 12)
-        } else if let step = runtime.forceUpdatePhase.updatingStep {
-            Text(step)
-                .font(.system(size: 10.5))
-                .foregroundStyle(theme.sub)
-                .fixedSize(horizontal: false, vertical: true)
+        if runtime.forceUpdatePhase != .idle {
+            GatewayForceUpdateStatus(phase: runtime.forceUpdatePhase, theme: theme)
                 .padding(.leading, 12)
         }
     }

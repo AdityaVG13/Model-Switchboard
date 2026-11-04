@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Shared force-update progress line used by the settings list and editor.
 struct GatewayForceUpdateStatus: View {
     let phase: GatewayForceUpdatePhase
     let theme: DashboardTheme

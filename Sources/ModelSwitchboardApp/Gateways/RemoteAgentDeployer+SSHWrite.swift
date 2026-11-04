@@ -1,22 +1,20 @@
+import Darwin
 import Foundation
 
 extension RemoteAgentDeployer {
     func writeSSHStdin(_ stdinPipe: Pipe, data: Data, errorBox: PipeBox) {
         DispatchQueue.global().async {
+            let handle = stdinPipe.fileHandleForWriting
+            // Darwin: write(2) to a closed pipe raises SIGPIPE unless the fd opts out.
+            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
             do {
-                try stdinPipe.fileHandleForWriting.write(contentsOf: data)
-                try stdinPipe.fileHandleForWriting.close()
+                try handle.write(contentsOf: data)
+                try handle.close()
             } catch {
-                // EPIPE after the watchdog SIGTERM is expected; the deadline
-                // error path reports it. Record anyway for diagnostics.
                 errorBox.append(
                     Data("stdin write failed: \(error.localizedDescription)\n".utf8)
                 )
             }
         }
-    }
-
-    func isSSHDeadline(_ process: Process) -> Bool {
-        process.terminationReason == .uncaughtSignal && process.terminationStatus == Self.sigtermStatus
     }
 }

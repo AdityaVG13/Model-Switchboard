@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- SSH agent push no longer quits the menu-bar app when remote ssh dies mid-push. Install and Update show the SSH error instead.
+- Force Update no longer blanks live model rows before the agent push; a failed push keeps the last board.
+
 ## [2.1.0] - 2026-09-26
 
 ### Added

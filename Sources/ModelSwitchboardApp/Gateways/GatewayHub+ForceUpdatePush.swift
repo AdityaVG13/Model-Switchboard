@@ -8,8 +8,7 @@ extension GatewayHub {
         deployTarget: GatewayConfig.Connection.SSH
     ) async -> Bool {
         let config = runtime.config
-        // Direct (Tailscale) installs bind the agent to the tailnet; SSH
-        // tunnel installs keep loopback-only listen + Mac-side forward.
+        // Direct installs bind to the tailnet; SSH installs stay loopback + Mac forward.
         let useTailscale = config.kind == .direct
         let profilesDirectory = runtime.store.profilesDirectory.nonEmptyTrimmed
         do {

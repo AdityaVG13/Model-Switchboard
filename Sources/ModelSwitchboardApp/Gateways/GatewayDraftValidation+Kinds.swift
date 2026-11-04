@@ -24,7 +24,7 @@ extension GatewayDraftValidation {
             enabled: draft.enabled
         )
         if ssh.hasUnsafeDestination {
-            return .invalid("SSH user/host cannot start with '-' (would be parsed as an ssh option).")
+            return .invalid(GatewayConfig.Connection.SSH.unsafeDestinationMessage)
         }
         guard TCPPort.isValid(ssh.sshPort) else {
             return .invalid("SSH port must be between 1 and 65535.")

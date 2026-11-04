@@ -1,6 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
-import OSLog
 
 extension RemoteAgentDeployer {
     func finishSSH(
@@ -12,8 +10,6 @@ extension RemoteAgentDeployer {
         stderrBox: PipeBox,
         stdinError: Data
     ) async throws -> String {
-        // The process is gone: any remaining pipe data is already buffered in
-        // the kernel, so this read cannot block (write end is closed).
         let stdout = collectPipe(stdoutPipe, box: stdoutBox)
         let stderr = collectPipe(stderrPipe, box: stderrBox)
         try throwIfSSHFailed(

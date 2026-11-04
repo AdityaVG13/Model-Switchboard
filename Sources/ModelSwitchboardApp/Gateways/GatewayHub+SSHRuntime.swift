@@ -10,7 +10,7 @@ extension GatewayHub {
         let hubReference = WeakHub(self)
         let tunnel = SSHTunnelManager(
             gatewayID: config.id,
-            configuration: .init(ssh: ssh),
+            configuration: ssh,
             executableURL: sshExecutableURL,
             onStateChange: { tunnelID, state in
                 await hubReference.value?.tunnelStateChanged(

@@ -3,13 +3,13 @@ import ModelSwitchboardCore
 
 extension GatewaySettingsSection {
     func deployAgent(config: GatewayConfig) {
+        guard case .ssh(let ssh) = config.connection else { return }
         deployState = .running
         Task {
             let deployer = RemoteAgentDeployer()
             do {
-                guard case .ssh(let ssh) = config.connection else { return }
                 let result = try await deployer.deploy(to: ssh, useTailscale: deployWithTailscale)
-                await applyDeployResult(config: config, ssh: ssh, result: result)
+                applyDeployResult(config: config, ssh: ssh, result: result)
             } catch let error as RemoteAgentDeployer.DeployError {
                 switch error {
                 case .missingResources:

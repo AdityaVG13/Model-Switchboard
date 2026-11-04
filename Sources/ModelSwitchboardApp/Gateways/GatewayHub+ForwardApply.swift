@@ -10,7 +10,9 @@ extension GatewayHub {
         // with stale specs (Copy Endpoint would lie).
         guard !Task.isCancelled else { return false }
         guard isLiveForwardTunnel(runtime, tunnelID: tunnelID) else { return false }
-        applyForwardedPorts(forwarded, to: runtime)
+        if runtime.forwardedPorts != forwarded {
+            runtime.forwardedPorts = forwarded
+        }
         return true
     }
 

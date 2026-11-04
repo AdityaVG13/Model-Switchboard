@@ -14,19 +14,16 @@ extension GatewayHub {
         runtime.tunnelState = state
         switch state {
         case .established:
-            // (Re)start the refresh loop now that requests can get through, and
-            // keep model-endpoint forwards aligned with running profiles.
             runtime.store.startAutoRefresh()
             startForwardSync(for: runtime)
         case .failed(let message):
             runtime.store.applyBootstrapDiagnostic(message)
             runtime.store.stopAutoRefresh()
             clearForwards(on: runtime)
-        case .connecting, .idle:
-            // Don't keep polling a dead/not-yet-ready forward.
-            if state == .idle {
-                runtime.store.stopAutoRefresh()
-            }
+        case .idle:
+            runtime.store.stopAutoRefresh()
+            clearForwards(on: runtime)
+        case .connecting:
             clearForwards(on: runtime)
         }
     }

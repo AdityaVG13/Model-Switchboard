@@ -17,7 +17,7 @@ actor SSHTunnelManager {
     static let maximumBackoffSeconds: TimeInterval = 60
 
     nonisolated let gatewayID: String
-    nonisolated let configuration: Configuration
+    nonisolated let configuration: GatewayConfig.Connection.SSH
     /// Sticky local agent forward port. May be reassigned if the previous
     /// ephemeral bind is stolen before ssh starts (Address already in use).
     /// SAFETY: only mutated inside actor-isolated methods, and a UInt16 store
@@ -44,12 +44,13 @@ actor SSHTunnelManager {
     var consecutiveFailures = 0
     var stderrTail: [String] = []
 
-    /// Per-instance id (not gateway id) - survives only for this manager object.
+    /// Per-instance id so Hub can ignore stale callbacks after a rebuild
+    /// replaces this tunnel while the old stop() is still finishing.
     nonisolated let instanceID: UUID
 
     init(
         gatewayID: String,
-        configuration: Configuration,
+        configuration: GatewayConfig.Connection.SSH,
         executableURL: URL = URL(fileURLWithPath: "/usr/bin/ssh"),
         onStateChange: @escaping @Sendable (UUID, State) async -> Void = { _, _ in },
         onLocalPortChange: @escaping @Sendable (UUID, UInt16) async -> Void = { _, _ in }
@@ -59,8 +60,6 @@ actor SSHTunnelManager {
         self.executableURL = executableURL
         self.onStateChange = onStateChange
         self.onLocalPortChange = onLocalPortChange
-        // Stable identity so Hub can ignore stale callbacks after a rebuild
-        // replaces this tunnel while the old stop() is still finishing.
         self.instanceID = UUID()
         self.localPort = Self.allocateLoopbackPort()
         let shortID = String(gatewayID.replacingOccurrences(of: "-", with: "").prefix(12))

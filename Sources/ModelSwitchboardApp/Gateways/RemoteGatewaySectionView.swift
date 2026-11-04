@@ -6,6 +6,8 @@ import ModelSwitchboardCore
 struct RemoteGatewaySectionView: View {
     @Bindable var runtime: GatewayRuntime
     let filter: MenuBarContentView.ProfileFilter
+    /// Runners merged under one chip name (see `runtimeAliases`).
+    var filterAliases: [String: String] = [:]
     /// Profile ids already shown in ACTIVE ON hero cards for this gateway.
     var excludeProfileIDs: Set<String> = []
     /// Live host metrics from GET /api/host/metrics (GPU/VRAM), not process RSS.
