@@ -17,6 +17,32 @@ import ModelSwitchboardCore
     }
 }
 
+/// A remote agent's loopback bind is loopback on that host only; printing it
+/// verbatim makes a Spark row read like a model on this Mac. Agents that
+/// cannot identify a runtime report "unknown", which is not a label.
+@Test func remoteLoopbackAndUnknownRuntimeDoNotRenderAsMacEndpoints() {
+    #expect(
+        ProfileHeroStatusCopy.endpointSubtitle(
+            runtimeLabel: "Unknown", url: nil, host: "127.0.0.1", port: "8040", remote: true, hidden: false
+        ) == "port 8040"
+    )
+    #expect(
+        ProfileHeroStatusCopy.endpointSubtitle(
+            runtimeLabel: "vLLM", url: nil, host: "localhost", port: "8050", remote: true, hidden: false
+        ) == "vLLM · port 8050"
+    )
+    #expect(
+        ProfileHeroStatusCopy.endpointSubtitle(
+            runtimeLabel: "vLLM", url: nil, host: "spark.lan", port: "8050", remote: true, hidden: false
+        ) == "vLLM · spark.lan:8050"
+    )
+    #expect(
+        ProfileHeroStatusCopy.endpointSubtitle(
+            runtimeLabel: "llama.cpp", url: nil, host: "127.0.0.1", port: "8080", hidden: false
+        ) == "llama.cpp · 127.0.0.1:8080"
+    )
+}
+
 @Test func profileHeroEndpointSubtitleMasksHosts() {
     #expect(
         ProfileHeroStatusCopy.endpointSubtitle(

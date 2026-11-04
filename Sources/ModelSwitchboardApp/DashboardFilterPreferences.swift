@@ -3,10 +3,18 @@ import ModelSwitchboardCore
 
 enum DashboardFilterPreferences {
     static let maxChips = 6
-    static let defaultChipIDs = ["all", "running", "runtime:mlx", "runtime:llama.cpp"]
+    /// Explicit-mode floor when a stored list sanitizes to nothing.
+    static let defaultChipIDs = ["all", "running"]
 
-    /// Builtin runtime chip candidates always offered in Settings.
-    static let builtinRuntimeLabels = ["MLX", "llama.cpp", "vLLM", "Ollama"]
+    /// Stored value meaning "follow the runtimes in use" (the default). The
+    /// strip is derived from live profiles, so a new runner shows up without a
+    /// hardcoded name list.
+    static let automaticSentinel = "auto"
+    static let automaticRaw = "[\"auto\"]"
+
+    /// The pre-automatic shipped default. Nobody chose it deliberately, so it
+    /// reads as automatic rather than pinning MLX/llama.cpp forever.
+    static let legacyDefaultChipIDs = ["all", "running", "runtime:mlx", "runtime:llama.cpp"]
 
     static func decodeChipIDs(_ raw: String) -> [String] {
         guard let data = raw.data(using: .utf8),
@@ -23,7 +31,7 @@ enum DashboardFilterPreferences {
         guard let data = try? JSONEncoder().encode(sanitized),
               let text = String(data: data, encoding: .utf8)
         else {
-            return "[\"all\",\"running\",\"runtime:mlx\",\"runtime:llama.cpp\"]"
+            return "[\"all\",\"running\"]"
         }
         return text
     }

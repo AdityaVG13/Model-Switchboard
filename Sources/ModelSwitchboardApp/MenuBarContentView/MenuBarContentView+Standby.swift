@@ -6,10 +6,7 @@ extension MenuBarContentView {
     var localStandbyBlock: some View {
         if showsLocalModelList {
             VStack(alignment: .leading, spacing: 0) {
-                DashboardSectionLabel(
-                    text: heroProfile != nil ? "STANDBY · \(standbyProfiles.count)" : "MODELS · \(standbyProfiles.count)",
-                    theme: theme
-                )
+                DashboardSectionLabel(text: localSectionTitle, theme: theme)
                 .padding(EdgeInsets(top: 6, leading: 4, bottom: 4, trailing: 4))
 
                 if standbyProfiles.isEmpty {
@@ -24,6 +21,15 @@ extension MenuBarContentView {
         } else if profileFilter != DashboardFilterChip.all.id, !boardHasAnyFilterMatch {
             filterMissMessage
         }
+    }
+
+    /// With gateways on the board, This Mac's list is titled like each
+    /// gateway section ("SPARK · 0∕4 READY") so the sections read as peers.
+    var localSectionTitle: String {
+        if hub.hasRemoteGateways {
+            return "THIS MAC · \(store.displayedReadyProfiles)\u{2215}\(store.summary.totalProfiles) READY"
+        }
+        return heroProfile != nil ? "STANDBY · \(standbyProfiles.count)" : "MODELS · \(standbyProfiles.count)"
     }
 
     func profileRow(_ profile: ModelProfileStatus) -> some View {

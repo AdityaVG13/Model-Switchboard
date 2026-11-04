@@ -5,7 +5,7 @@ extension SettingsControllerSection {
     var controllerFolderActions: some View {
         HStack(spacing: 10) {
             SettingsLinkButton(
-                title: "Save Profiles Folder",
+                title: "Save",
                 emphasized: true,
                 theme: theme,
                 accent: accent

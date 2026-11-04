@@ -30,6 +30,9 @@ extension ModelSwitchboardApp {
         .onChange(of: hub.menuBarHelp) { _, newValue in
             statusItem?.button?.toolTip = newValue
         }
+        .onReceive(NotificationCenter.default.publisher(for: .modelSwitchboardReopenRequested)) { _ in
+            isMenuPresented = true
+        }
         .onChange(of: menuBarShowsReadyCount) { _, newValue in
             statusItem?.length = newValue ? NSStatusItem.variableLength : NSStatusItem.squareLength
         }

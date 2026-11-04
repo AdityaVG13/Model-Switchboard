@@ -16,9 +16,14 @@ struct SettingsAppearanceSection: View {
     var menuBarShowsReadyCount = true
 
     @AppStorage(DashboardAppearanceKeys.filterChips)
-    var filterChipsRaw: String = DashboardFilterPreferences.encodeChipIDs(
-        DashboardFilterPreferences.defaultChipIDs
-    )
+    var filterChipsRaw: String = DashboardFilterPreferences.automaticRaw
+
+    @AppStorage(DashboardAppearanceKeys.filterChipLabels)
+    var filterChipLabelsRaw: String = "{}"
+
+    /// Chip whose name is being edited inline in the picker.
+    @State var renamingChipID: String?
+    @State var renameDraft: String = ""
 
     var body: some View {
         SettingsGroup(title: "APPEARANCE", theme: theme) {

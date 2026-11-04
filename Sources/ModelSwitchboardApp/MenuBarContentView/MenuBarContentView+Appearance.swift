@@ -7,7 +7,11 @@ extension MenuBarContentView {
     var panelHeight: CGFloat { DashboardChromeMetrics.panelHeight }
 
     var visibleFilterChips: [DashboardFilterChip] {
-        DashboardFilterPreferences.chips(fromIDs: DashboardFilterPreferences.decodeChipIDs(filterChipsRaw))
+        DashboardFilterPreferences.stripChips(
+            raw: filterChipsRaw,
+            statuses: hub.allStores.flatMap(\.sortedStatuses),
+            labelOverrides: DashboardFilterPreferences.decodeLabelOverrides(filterChipLabelsRaw)
+        )
     }
 
     var mainPanelWidth: CGFloat {

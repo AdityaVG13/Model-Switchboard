@@ -29,7 +29,7 @@ extension HelpView {
     var operatingDisciplineBullets: [String] {
         [
             "Run only the models you actually need. Unified memory pressure on Apple silicon compounds fast once multiple 30B-class profiles and large KV caches are live.",
-            "The menu bar stays lightweight by default. It refreshes immediately after your actions, polls every 10 seconds only while a model is live, and falls back to a 10-minute idle cadence when nothing is running.",
+            "The menu bar stays lightweight by default. It refreshes when you open it and right after your actions, polls every 10 seconds only while a model is live, and falls back to a 10-minute idle cadence when nothing is running.",
             "If a model is starting but not healthy yet, the badge stays amber while the endpoint comes up. That is expected.",
             "If the controller is temporarily unavailable, the app can fall back to cached status instead of showing an empty board."
         ]

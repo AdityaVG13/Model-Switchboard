@@ -264,7 +264,7 @@ RUNTIME_SPECS: dict[str, tuple[str, list[str], str]] = {
     "text-generation-webui": ("text-generation-webui", ["managed", "openai-compatible", "launcher"], "adapter"),
     "localai": ("LocalAI", ["external", "openai-compatible", "multi-backend"], "external"),
     "external": ("OpenAI-compatible endpoint", ["external", "openai-compatible"], "external"),
-    "command": ("Custom command", ["managed", "custom", "openai-compatible"], "command"),
+    "command": ("Custom", ["managed", "custom", "openai-compatible"], "command"),
     "mlx": ("MLX", ["managed", "openai-compatible", "mlx", "apple-silicon"], "adapter"),
     "rvllm-mlx": ("rVLLM MLX", ["managed", "openai-compatible", "mlx", "continuous-batching"], "adapter"),
     "vllm-mlx": ("vLLM-MLX", ["managed", "openai-compatible", "mlx", "server"], "adapter"),
@@ -285,6 +285,76 @@ RUNTIME_SPECS: dict[str, tuple[str, list[str], str]] = {
     # L07-part: unknown is a first-class runtime id, not a special-cased string.
     "unknown": ("Unknown", ["discovered", "external"], "external"),
 }
+
+_TRANSPARENT_WRAPPERS = frozenset({
+    "env", "exec", "nohup", "nice", "sudo", "taskset", "numactl", "stdbuf", "timeout",
+})
+# Shells, interpreters and containers front a server rather than being one.
+_OPAQUE_WRAPPERS = frozenset({
+    "bash", "sh", "zsh", "docker", "podman", "uv", "uvx", "conda", "node", "bun",
+})
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z0-9_]+=")
+
+
+# `docker run` options that take no value; every other option consumes the
+# next token unless written `--opt=value`.
+_CONTAINER_BOOL_OPTIONS = frozenset({
+    "--rm", "--init", "--privileged", "--read-only", "--detach", "--interactive",
+    "--tty", "--publish-all", "--no-healthcheck", "--oom-kill-disable",
+})
+
+
+def container_run_image(arguments: list[str]) -> tuple[str, list[str]] | None:
+    """(image repository name, args after the image) for `run ... IMAGE ...`.
+
+    Registry, tag and digest are dropped ("ghcr.io/a/zeta:1" -> "zeta"). None
+    when this is not a `run` or the image is an undefined `$VAR`. Mirrors
+    RuntimeCatalog.containerImageName in the Mac controller.
+    """
+    if not arguments or arguments[0] != "run":
+        return None
+    index = 1
+    while index < len(arguments):
+        token = arguments[index]
+        if token.startswith("--"):
+            index += 1 if ("=" in token or token in _CONTAINER_BOOL_OPTIONS) else 2
+        elif token.startswith("-") and len(token) > 1:
+            index += 1 if set(token[1:]) <= set("dirtP") else 2
+        else:
+            break
+    if index >= len(arguments) or "$" in arguments[index]:
+        return None
+    image = arguments[index].split("@", 1)[0].rsplit("/", 1)[-1].split(":", 1)[0]
+    return (image, arguments[index + 1:]) if image else None
+
+
+def launcher_program_name(command: str | None) -> str | None:
+    """First real program on a launcher command line, or None if hidden.
+
+    Skips `exec`, env-style wrappers, VAR=value assignments and flags; a
+    `docker|podman run` is named after its image; a script, interpreter or
+    unnamed container hides the runner. Mirrors RuntimeCatalog.programName in
+    the Mac controller.
+    """
+    tokens = [raw.strip("\"'") for raw in (command or "").split()]
+    for index, token in enumerate(tokens):
+        if not token or token.startswith("-") or token.isdigit() or _ASSIGNMENT_RE.match(token):
+            continue
+        if "$" in token:
+            # A variable the launcher never defined cannot name anything.
+            return None
+        name = Path(os.path.expanduser(token)).name
+        lowered = name.lower()
+        if lowered in _TRANSPARENT_WRAPPERS:
+            continue
+        if lowered in ("docker", "podman"):
+            run = container_run_image(tokens[index + 1:])
+            return run[0] if run else None
+        if lowered in _OPAQUE_WRAPPERS or lowered.startswith("python") or lowered.endswith(".sh"):
+            return None
+        return name
+    return None
+
 
 def canonical_runtime(value: str | None) -> str:
     # L06: an absent runtime stays unknown - never silently "llama.cpp".
@@ -518,7 +588,22 @@ class Profile:
             launch_mode = "command"
         elif self.values.get("LAUNCH_MODE"):
             launch_mode = self.values["LAUNCH_MODE"].lower()
-        return label, tags, launch_mode
+        return self._display_label(label), tags, launch_mode
+
+    def _display_label(self, catalog_label: str) -> str:
+        """RUNTIME_LABEL, else a launcher's program name, else the catalog label.
+
+        Mirrors RuntimeCatalog.displayLabel in the Mac controller.
+        """
+        override = (self.values.get("RUNTIME_LABEL") or "").strip()
+        if override:
+            return override
+        if self.runtime == "command":
+            for command in (self.values.get("SERVER_BIN"), self.values.get("START_COMMAND")):
+                program = launcher_program_name(command)
+                if program:
+                    return program
+        return catalog_label
 
     @property
     def runtime_tags(self) -> list[str]:

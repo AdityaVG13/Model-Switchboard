@@ -5,7 +5,7 @@ extension ControllerService {
   public func integrationStatus() -> [ControllerIntegration] {
     let droidExists =
       fileManager.fileExists(atPath: droidSettingsURL.path)
-      || (try? ProcessRunner.run("/usr/bin/which", ["droid"], check: false).status) == 0
+      || ProcessRunner.which("droid") != nil
     guard droidExists else { return [] }
     return [
       ControllerIntegration(

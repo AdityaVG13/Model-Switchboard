@@ -56,9 +56,10 @@ struct MenuBarContentView: View {
     @State var profileFilter: ProfileFilter = DashboardFilterChip.all.id
 
     @AppStorage(DashboardAppearanceKeys.filterChips)
-    var filterChipsRaw: String = DashboardFilterPreferences.encodeChipIDs(
-        DashboardFilterPreferences.defaultChipIDs
-    )
+    var filterChipsRaw: String = DashboardFilterPreferences.automaticRaw
+
+    @AppStorage(DashboardAppearanceKeys.filterChipLabels)
+    var filterChipLabelsRaw: String = "{}"
 
     @State var inspectorCoordinator = InspectorPanelCoordinator<InspectorPanel>()
     @State var hostWindow: NSWindow?

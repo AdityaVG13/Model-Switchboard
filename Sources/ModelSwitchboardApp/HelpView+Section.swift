@@ -8,10 +8,13 @@ extension HelpView {
                 .font(.caption.bold())
                 .foregroundStyle(theme.faint)
             ForEach(bullets, id: \.self) { bullet in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("•")
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(theme.faint)
-                    Text(bullet)
+                    // LocalizedStringKey renders the copy's inline `code` spans
+                    // as monospaced runs instead of literal backticks.
+                    Text(LocalizedStringKey(bullet))
                         .font(.footnote)
                         .foregroundStyle(theme.label)
                         .fixedSize(horizontal: false, vertical: true)

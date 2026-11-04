@@ -9,7 +9,8 @@ extension MenuBarContentView {
                 name: runtime.name,
                 benchmark: runtime.store.benchmark,
                 activeBenchmarkProfiles: runtime.store.activeBenchmarkProfiles,
-                cooldownEndsAt: runtime.store.benchmarkCooldownEndsAt
+                cooldownEndsAt: runtime.store.benchmarkCooldownEndsAt,
+                names: BenchmarkRowNames(statuses: runtime.store.statuses)
             )
         }
     }

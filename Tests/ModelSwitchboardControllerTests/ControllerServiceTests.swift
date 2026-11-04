@@ -26,6 +26,81 @@ import Testing
   }
 }
 
+/// Doctor finding ids are the stable handle for a (profile, issue) pair; two
+/// broken profiles must not collapse onto one literal id.
+@Test func doctorFindingIDsNameTheirProfile() throws {
+  let broken = "RUNTIME=llama.cpp\nREQUEST_MODEL=m\nHOST=127.0.0.1\nPORT=%d\n"
+  try withFixtureRoot(profileBodies: [
+    "alpha": String(format: broken, 18101), "beta": String(format: broken, 18102),
+  ]) { fixture in
+    let ids = (try fixture.service.doctor.report().findings ?? []).map(\.id)
+      .filter { $0.hasPrefix("profile-") }
+    #expect(ids.contains("profile-alpha-error-1"))
+    #expect(ids.contains("profile-beta-error-1"))
+    #expect(Set(ids).count == ids.count)
+  }
+}
+
+/// A launcher profile's runtime label names the program it actually runs, so
+/// the dashboard chip reads "tensorfold" instead of "Custom command". Wrappers
+/// (env, exec, assignments) are seen through; a shell script or interpreter
+/// hides the runner and falls back to "Custom". RUNTIME_LABEL always wins.
+@Test func launcherRuntimeLabelResolvesToTheProgramItRuns() throws {
+  func label(_ values: [String: String]) throws -> String {
+    let base = ["REQUEST_MODEL": "m", "PORT": "8081", "RUNTIME": "custom"]
+    return try ControllerProfile(name: "p", values: base.merging(values) { $1 }).runtimeSpec.label
+  }
+  #expect(
+    try label([
+      "START_COMMAND":
+        "exec /usr/bin/env TF_LIMIT=12 TF_NO_LIVE=1 /Users/a/.local/bin/tensorfold serve /m --port 8081"
+    ]) == "tensorfold")
+  #expect(try label(["SERVER_BIN": "~/bin/zeta-serve", "START_COMMAND": "./run.sh"]) == "zeta-serve")
+  #expect(try label(["START_COMMAND": "/data/launch/8070/launch.sh"]) == "Custom")
+  #expect(try label(["START_COMMAND": "python3 -m my_server --port 1"]) == "Custom")
+  #expect(
+    try label(["START_COMMAND": "docker run --rm -it -p 8081:8081 -e A=1 ghcr.io/acme/zeta-serve:0.6 --port 8081"])
+      == "zeta-serve")
+  #expect(try label(["START_COMMAND": "tensorfold serve", "RUNTIME_LABEL": "TensorFold"]) == "TensorFold")
+  #expect(try label(["RUNTIME": "llama.cpp", "RUNTIME_LABEL": "llama (brew)"]) == "llama (brew)")
+  #expect(try label(["RUNTIME": "llama.cpp"]) == "llama.cpp")
+}
+
+/// The doctor asks launchd about `gui/<uid>/<label>`. A literal `\(getuid())`
+/// in that target made every probe fail, so Settings always said "Launch agent
+/// not running" even with the agent loaded.
+@Test func launchAgentProbeTargetsTheUserDomain() {
+  #expect(DoctorService.launchAgentServiceTarget(uid: 501) == "gui/501/io.modelswitchboard.controller")
+}
+
+/// Mirrors the launcher's `command -v`: a dangling symlink or non-executable
+/// file earlier on PATH (a removed source build left in ~/.local/bin) must not
+/// hide a working binary later on PATH.
+@Test func executableLookupSkipsDanglingAndNonExecutableEntries() throws {
+  let root = FileManager.default.temporaryDirectory
+    .appendingPathComponent("which-\(UUID().uuidString)", isDirectory: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let dangling = root.appendingPathComponent("dangling", isDirectory: true)
+  let plain = root.appendingPathComponent("plain", isDirectory: true)
+  let real = root.appendingPathComponent("real", isDirectory: true)
+  for directory in [dangling, plain, real] {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  }
+  try FileManager.default.createSymbolicLink(
+    atPath: dangling.appendingPathComponent("llama-server").path,
+    withDestinationPath: root.appendingPathComponent("gone/llama-server").path)
+  try "#!/bin/sh\n".write(
+    to: plain.appendingPathComponent("llama-server"), atomically: true, encoding: .utf8)
+  let binary = real.appendingPathComponent("llama-server")
+  try "#!/bin/sh\n".write(to: binary, atomically: true, encoding: .utf8)
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+
+  let searchPath = [dangling.path, plain.path, real.path].joined(separator: ":")
+  #expect(ProcessRunner.which("llama-server", searchPath: searchPath) == binary.path)
+  #expect(ProcessRunner.which("llama-server", searchPath: dangling.path + ":" + plain.path) == nil)
+  #expect(ProcessRunner.which("../real/llama-server", searchPath: dangling.path) == nil)
+}
+
 @Test func nativeDoctorFixesAndUndoesMissingProfilesDirectorySafely() throws {
   try withFixtureRoot(profileBodies: [:]) { fixture in
     try FileManager.default.removeItem(at: fixture.configuration.profilesDirectory)

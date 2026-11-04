@@ -15,6 +15,7 @@ extension ControllerServiceManager {
 
         if await isControllerReachable() {
             lastDiagnostic = nil
+            await restartControllerAgentIfStale()
             return nil
         }
 

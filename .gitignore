@@ -98,3 +98,6 @@ tests/artifacts/
 .module-coupling-topology/
 AGENTS.md
 CLAUDE.md
+.empryo
+.asgrep/
+.zero-tech-debt/

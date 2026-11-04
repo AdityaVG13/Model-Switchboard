@@ -92,6 +92,102 @@ class UnnamedClaimTests(unittest.TestCase):
             self.assertEqual(profile.server_model_id, "balesh-parent-A")
 
 
+class ClaimRuntimeFromLauncherTests(unittest.TestCase):
+    """A claim names its runtime by what its launcher execs, not by a list of
+    famous flag names. The exec target (flags.env variables expanded) is
+    matched against known runtimes; an unrecognized server binary becomes its
+    own runtime id instead of "unknown"; a container/interpreter wrapper with
+    no recognizable server stays unknown rather than being named "docker"."""
+
+    def _runtime_hint(self, launch: str, flags: str = "") -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            claim_dir = Path(tmp) / "8040"
+            claim_dir.mkdir()
+            _write_executable(claim_dir / "launch.sh", launch)
+            if flags:
+                (claim_dir / "flags.env").write_text(flags, encoding="utf-8")
+            claims = discovery.scan_port_claim_directories(roots=[Path(tmp)], listeners=[])
+            self.assertEqual(len(claims), 1)
+            return claims[0]["runtime_hint"]
+
+    def test_exec_variable_resolves_through_flags_env(self) -> None:
+        launch = '#!/usr/bin/env bash\nsource "$DIR/flags.env"\nexec "$VLLM" serve "$MODEL" \\\n  --port "$PORT"\n'
+        self.assertEqual(self._runtime_hint(launch, "VLLM=/data/venvs/vllm/bin/vllm\n"), "vllm")
+        braced = '#!/bin/sh\nexec "${VLLM_SERVER}" --model "$MODEL"\n'
+        flags = "VLLM_SERVER=/data/builds/fork/examples/vllm-server\n"
+        self.assertEqual(self._runtime_hint(braced, flags), "vllm")
+
+    def test_unrecognized_server_binary_becomes_its_own_runtime(self) -> None:
+        launch = '#!/bin/sh\nexec "${SERVER}" --port 8040\n'
+        self.assertEqual(self._runtime_hint(launch, "SERVER=/opt/zeta/bin/Zeta_Serve\n"), "zeta-serve")
+
+    def test_python_module_launch_uses_module_hint(self) -> None:
+        launch = "#!/bin/sh\nexec /usr/bin/python3 -m sglang.launch_server --port 8040\n"
+        self.assertEqual(self._runtime_hint(launch), "sglang")
+
+    def test_wrapper_without_known_server_stays_unknown(self) -> None:
+        self.assertEqual(self._runtime_hint("#!/bin/sh\nexec docker run --gpus all img:1\n"), "unknown")
+        self.assertEqual(self._runtime_hint("#!/bin/sh\necho no exec here\n"), "unknown")
+
+    def _claim(self, launch: str, flags: str = "") -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            claim_dir = Path(tmp) / "8070"
+            claim_dir.mkdir()
+            _write_executable(claim_dir / "launch.sh", launch)
+            if flags:
+                (claim_dir / "flags.env").write_text(flags, encoding="utf-8")
+            claims = discovery.scan_port_claim_directories(roots=[Path(tmp)], listeners=[])
+            self.assertEqual(len(claims), 1)
+            return claims[0]
+
+    _DOCKER = (
+        "#!/usr/bin/env bash\nexec 9>>/tmp/gpu.lock\n"
+        'docker run --name "$CONTAINER" --gpus all --ipc=host --network host \\\n'
+        '    -e A=1 -v "$SOURCE:$SOURCE:ro" --rm -it "$IMAGE" serve "$MODEL" \\\n'
+        '    --port "$PORT"\n'
+    )
+
+    def test_container_launch_is_named_after_its_image(self) -> None:
+        claim = self._claim(self._DOCKER, "IMAGE=ghcr.io/acme/zeta-serve:0.6.1\n")
+        self.assertEqual(claim["runtime_hint"], "zeta-serve")
+
+    def test_launcher_claim_is_labelled_by_the_program_it_runs(self) -> None:
+        claim = self._claim(self._DOCKER, "RUNTIME=command\nIMAGE=tensorfold-spark:0.6.1-8070\n")
+        self.assertEqual(claim["runtime_hint"], "command")
+        self.assertEqual(discovery.profile_from_claim(claim).runtime_spec[0], "tensorfold-spark")
+        named = self._claim(self._DOCKER, "RUNTIME=command\nRUNTIME_LABEL=TensorFold\nIMAGE=tf:1\n")
+        self.assertEqual(discovery.profile_from_claim(named).runtime_spec[0], "TensorFold")
+        # An image the launcher never defines cannot name anything.
+        unresolved = self._claim(self._DOCKER, "RUNTIME=command\n")
+        self.assertEqual(discovery.profile_from_claim(unresolved).runtime_spec[0], "Custom")
+
+    def test_explicit_runtime_flag_still_wins(self) -> None:
+        launch = '#!/bin/sh\nexec "$VLLM" serve m\n'
+        flags = "RUNTIME=command\nVLLM=/data/venvs/vllm/bin/vllm\n"
+        self.assertEqual(self._runtime_hint(launch, flags), "command")
+
+
+class LauncherRuntimeLabelTests(unittest.TestCase):
+    """Mirror of the Mac controller's RuntimeCatalog.displayLabel: a launcher
+    profile is labelled by the program it runs; scripts, interpreters and
+    containers fall back to "Custom"; RUNTIME_LABEL always wins."""
+
+    def _label(self, **values: str) -> str:
+        base = {"REQUEST_MODEL": "m", "PORT": "8081", "RUNTIME": "custom"}
+        return agent.Profile(name="p", values={**base, **values}).runtime_spec[0]
+
+    def test_label_resolution(self) -> None:
+        self.assertEqual(
+            self._label(START_COMMAND="exec /usr/bin/env TF=1 /home/a/.local/bin/tensorfold serve /m"),
+            "tensorfold",
+        )
+        self.assertEqual(self._label(SERVER_BIN="~/bin/zeta-serve", START_COMMAND="./run.sh"), "zeta-serve")
+        self.assertEqual(self._label(START_COMMAND="/data/launch/8070/launch.sh"), "Custom")
+        self.assertEqual(self._label(START_COMMAND="python3 -m my_server"), "Custom")
+        self.assertEqual(self._label(START_COMMAND="tensorfold serve", RUNTIME_LABEL="TensorFold"), "TensorFold")
+        self.assertEqual(self._label(RUNTIME="llama.cpp"), "llama.cpp")
+
+
 class AnyIdHealthTests(unittest.TestCase):
     MODELS_BODY = b'{"object":"list","data":[{"id":"balesh-parent-A"}]}'
 

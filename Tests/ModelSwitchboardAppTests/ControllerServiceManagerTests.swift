@@ -26,4 +26,26 @@ struct ControllerServiceManagerTests {
         #expect(await manager.ensureRegistered() == diagnostic)
         #expect(await manager.ensureRegistered() == diagnostic)
     }
+
+    /// A DMG drag-upgrade replaces the app but macOS keeps the KeepAlive
+    /// controller agent running the old binary. The app restarts it when the
+    /// bundled binary landed on disk after the running process started.
+    @Test func staleControllerAgentIsDetectedFromLaunchdAndBinaryTimes() {
+        let print = """
+        gui/501/io.modelswitchboard.controller = {
+        \tactive count = 1
+        \tstate = running
+        \tprogram = /Users/a/Applications/Model Switchboard.app/Contents/Resources/ModelSwitchboardController
+        \tpid = 38156
+        \tlast exit code = (never exited)
+        }
+        """
+        #expect(ControllerServiceManager.launchdPID(fromPrint: print) == 38156)
+        #expect(ControllerServiceManager.launchdPID(fromPrint: "state = not running\n") == nil)
+
+        let started = Date(timeIntervalSince1970: 1_000_000)
+        #expect(ControllerServiceManager.controllerIsStale(processStartedAt: started, binaryChangedAt: started.addingTimeInterval(60)))
+        #expect(!ControllerServiceManager.controllerIsStale(processStartedAt: started, binaryChangedAt: started.addingTimeInterval(-60)))
+        #expect(!ControllerServiceManager.controllerIsStale(processStartedAt: nil, binaryChangedAt: started))
+    }
 }

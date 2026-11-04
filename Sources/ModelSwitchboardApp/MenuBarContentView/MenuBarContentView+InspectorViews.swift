@@ -7,6 +7,7 @@ extension MenuBarContentView {
             activeBenchmarkProfiles: store.activeBenchmarkProfiles,
             cooldownEndsAt: store.benchmarkCooldownEndsAt,
             remoteSections: remoteBenchmarkSections,
+            localNames: BenchmarkRowNames(statuses: store.statuses),
             theme: theme,
             accent: accent,
             runBenchmark: {

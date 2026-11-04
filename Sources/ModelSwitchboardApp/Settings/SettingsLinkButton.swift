@@ -13,6 +13,7 @@ struct SettingsLinkButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11.5, weight: emphasized ? .semibold : .regular))
+                .lineLimit(1)
                 .contentShape(Rectangle())
         }
         .buttonStyle(QuietCraftPressStyle())

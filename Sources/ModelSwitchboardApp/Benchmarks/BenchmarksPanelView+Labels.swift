@@ -2,13 +2,12 @@ import SwiftUI
 import ModelSwitchboardCore
 
 extension BenchmarksPanelView {
-    func suiteLine(latest: BenchmarkLatestReport, best: BenchmarkLatestRow?, gatewayLabel: String?) -> String {
-        let suite = BenchmarkMetricFormatting.suiteLabel(latest.suite).lowercased()
-        let runtime = best?.runtime ?? "-"
-        if let gatewayLabel {
-            return "suite " + suite + " · " + runtime + " · " + gatewayLabel
-        }
-        return "suite " + suite + " · " + runtime
+    /// The host is already the section header, so the line names only the
+    /// suite and runner.
+    func suiteLine(latest: BenchmarkLatestReport, runtime: String?) -> String {
+        let suite = "suite " + BenchmarkMetricFormatting.suiteLabel(latest.suite).lowercased()
+        guard let runtime else { return suite }
+        return suite + " · " + runtime
     }
 
     func gigabytes(_ megabytes: Double?) -> String {

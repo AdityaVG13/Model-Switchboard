@@ -19,7 +19,7 @@ extension SettingsBehaviorSection {
             SettingsFootnote(text: error, color: DashboardTheme.stopRed)
         }
         SettingsFootnote(
-            text: "The app is idle when closed in the menu bar. Open, it refreshes every 10 minutes while idle and every 10 seconds while a model is live.",
+            text: "Opening the menu refreshes every gateway. In the background it polls every 10 seconds while a model is live and every 10 minutes when idle.",
             color: theme.sub
         )
     }

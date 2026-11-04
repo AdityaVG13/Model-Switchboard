@@ -14,7 +14,9 @@ extension MenuBarContentView {
                 profileFilter = DashboardFilterChip.all.id
             }
         }
-        .onChange(of: filterChipsRaw) { _, _ in
+        // Automatic chips follow live profiles, so the set can change without
+        // the stored preference changing.
+        .onChange(of: visibleFilterChips.map(\.id)) { _, _ in
             if !visibleFilterChips.contains(where: { $0.id == profileFilter }) {
                 profileFilter = DashboardFilterChip.all.id
             }

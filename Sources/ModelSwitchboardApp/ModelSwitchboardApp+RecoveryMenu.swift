@@ -13,6 +13,9 @@ extension ModelSwitchboardApp {
         if presented, localControllerNeedsRecovery {
             Task { await recoverLocalController() }
         }
+        if presented {
+            hub.refreshStaleStoresOnOpen()
+        }
     }
 
     var localControllerNeedsRecovery: Bool {

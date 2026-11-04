@@ -25,6 +25,8 @@ from agent_core import (
     SCAN_ROOTS_ENV,
     WEIGHT_SUFFIXES,
     canonical_runtime,
+    container_run_image,
+    launcher_program_name,
     first_known,
     first_present,
     is_valid_tcp_port,
@@ -836,6 +838,47 @@ def infer_runtime_from_command(command: str | None) -> str:
     return "unknown"
 
 
+# Programs that front a server rather than being one. Naming the runtime after
+# them would turn every containerized or interpreted launch into a "docker" /
+# "python" runtime, so they leave the runtime unknown instead.
+_LAUNCH_WRAPPERS = frozenset({
+    "env", "bash", "sh", "zsh", "nohup", "nice", "sudo", "taskset", "numactl",
+    "stdbuf", "timeout", "docker", "podman", "uv", "uvx", "conda", "node", "bun",
+})
+
+
+def infer_runtime(command: str | None) -> str:
+    """Known runtime from a command line, else the server executable's name.
+
+    Runtimes are open-ended: a server binary nobody has catalogued yet (say
+    `zeta-serve`) becomes runtime `zeta-serve` rather than "unknown", so the
+    dashboard can filter by it without a code change.
+    """
+    known = infer_runtime_from_command(command)
+    if known != "unknown":
+        return known
+    return _runtime_from_executable(command)
+
+
+def _runtime_from_executable(command: str | None) -> str:
+    # ps prints argv unquoted, so a macOS bundle path with spaces would split;
+    # the bundle name is the runner's identity anyway.
+    bundle = re.search(r"/([^/]+)\.app/Contents/", command or "")
+    try:
+        tokens = shlex.split(command or "")
+    except ValueError:
+        tokens = (command or "").split()
+    if not tokens:
+        return "unknown"
+    name = (bundle.group(1) if bundle else Path(tokens[0]).name).lower()
+    if "$" in name:
+        return "unknown"
+    if name in _LAUNCH_WRAPPERS or name.startswith("python"):
+        return "unknown"
+    runtime = re.sub(r"[^a-z0-9.]+", "-", name).strip("-.")
+    return canonical_runtime(runtime) if runtime else "unknown"
+
+
 def _model_from_equals_prefix(token: str) -> str | None:
     for prefix in _MODEL_FLAG_PREFIXES:
         if token.startswith(prefix):
@@ -1328,17 +1371,97 @@ def _claim_record(
     model_hint: str,
     path_is_regular_file,
 ) -> dict[str, Any]:
+    runtime = first_known(
+        _claim_runtime_hint(flags),
+        _claim_launcher_runtime(directory, flags, path_is_regular_file),
+    )
     return {
         "port": port,
         "path": str(directory),
         "markers": markers,
         "display_name": _claim_display_name(flags, model_hint, port),
         "model_hint": model_hint,
-        "runtime_hint": first_known(_claim_runtime_hint(flags)),
+        "runtime_hint": runtime,
+        "runtime_label": _claim_runtime_label(directory, flags, runtime, path_is_regular_file),
         "host": flags.get("HOST") or "127.0.0.1",
         "start_command": _claim_start_command(directory, path_is_regular_file),
         "flags": {key: flags[key] for key in _CLAIM_FLAG_EXPORT_KEYS if key in flags},
     }
+
+
+_LAUNCH_SCRIPT_READ_LIMIT = 64 * 1024
+_SHELL_VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _claim_launcher_runtime(directory: Path, flags: dict[str, str], path_is_regular_file) -> str:
+    """Runtime named by what the claim's launch script runs."""
+    command = _claim_exec_command(directory, flags, path_is_regular_file)
+    return infer_runtime(command) if command else "unknown"
+
+
+def _claim_runtime_label(
+    directory: Path, flags: dict[str, str], runtime: str, path_is_regular_file
+) -> str:
+    """RUNTIME_LABEL from flags.env, else -- for launcher claims only -- the
+    program the launcher runs. Catalogued runtimes keep their catalog label."""
+    explicit = (flags.get("RUNTIME_LABEL") or "").strip()
+    if explicit or runtime != "command":
+        return explicit
+    command = _claim_exec_command(directory, flags, path_is_regular_file)
+    return launcher_program_name(command) or ""
+
+
+def _claim_exec_command(directory: Path, flags: dict[str, str], path_is_regular_file) -> str:
+    """The server command a claim's launcher runs, flags.env vars expanded.
+
+    First `exec <program>` line; else a `docker|podman run ... IMAGE args`
+    line, rewritten to `<image name> args` so the container image names the
+    runner. `exec 9>>lock` (fd redirection) is skipped: it opens a file, it
+    does not hand the process to a server.
+    """
+    for candidate in _CLAIM_LAUNCH_SCRIPTS:
+        script = directory / candidate
+        if not path_is_regular_file(script):
+            continue
+        try:
+            with script.open("r", encoding="utf-8", errors="replace") as handle:
+                text = handle.read(_LAUNCH_SCRIPT_READ_LIMIT)
+        except OSError:
+            continue
+        lines = [
+            _SHELL_VAR_RE.sub(lambda match: flags.get(match.group(1) or match.group(2), match.group(0)), line)
+            for line in text.replace("\\\n", " ").splitlines()
+        ]
+        for line in lines:
+            target = _exec_target(line.strip())
+            if target:
+                return target
+        for line in lines:
+            container = _container_server_command(line.strip())
+            if container:
+                return container
+    return ""
+
+
+def _exec_target(line: str) -> str:
+    if not line.startswith("exec "):
+        return ""
+    target = line[len("exec "):].strip()
+    if not target or target[0] in "<>" or re.match(r"\d+[<>]", target):
+        return ""
+    return target
+
+
+def _container_server_command(line: str) -> str:
+    """`<image name> <args>` for a `docker|podman run` line, else ""."""
+    try:
+        tokens = shlex.split(line, comments=True)
+    except ValueError:
+        return ""
+    if not tokens or Path(tokens[0]).name not in ("docker", "podman"):
+        return ""
+    run = container_run_image(tokens[1:])
+    return shlex.join([run[0], *run[1]]) if run else ""
 
 
 def _claim_flags(directory: Path, path_is_regular_file) -> dict[str, str]:
@@ -1542,7 +1665,7 @@ def _discovery_row(listener: dict[str, Any], probe: ProbeOutcome, command: str |
         "pid": listener.get("pid"),
         "command": command,
         "bind": listener.get("bind"),
-        "runtime": infer_runtime_from_command(command),
+        "runtime": infer_runtime(command),
         "request_model": request_model,
         "server_ids": model_ids,
         "display_name": _display_name_from_request_model(request_model),
@@ -1968,6 +2091,7 @@ def _claim_profile_core_values(
     return {
         "DISPLAY_NAME": str(first_present(claim.get("display_name"), Path(request_s).name, name)),
         "RUNTIME": first_known(claim.get("runtime_hint")),
+        "RUNTIME_LABEL": str(claim.get("runtime_label") or ""),
         "REQUEST_MODEL": request_s,
         "SERVER_MODEL_ID": _claim_server_model_id(flags_safe, request_s),
         "PORT": port,

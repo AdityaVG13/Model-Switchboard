@@ -8,6 +8,15 @@ All notable changes to this project are documented in this file.
 
 - SSH agent push no longer quits the menu-bar app when remote ssh dies mid-push. Install and Update show the SSH error instead.
 - Force Update no longer blanks live model rows before the agent push; a failed push keeps the last board.
+- Host storage chips use TB once the disk is a terabyte or more.
+- CPU% no longer stays `--` for a full poll after the menu opens.
+- Local (non-release) builds sign with an Apple Development identity so Keychain and Login Items survive rebuilds. `install.sh` kickstarts a stale controller LaunchAgent onto the new binary.
+- Doctor finding IDs interpolate the profile name. A running SMAppService controller job counts as installed.
+
+### Changed
+
+- Dashboard filters are built from the runtimes actually in use. Chips are named after the launcher program; Settings can rename a chip and merge two runners under one name. `RUNTIME_LABEL=` names a profile everywhere, including remote gateways.
+- Remote agent 2.1.0: `--upgrade` keeps the installed bind/port/token; unnamed launch folders take their runtime from the program they `exec`.
 
 ## [2.1.0] - 2026-09-26
 
