@@ -8,12 +8,7 @@ extension MenuBarContentView {
                 .font(.system(size: 10, weight: .semibold))
                 .kerning(0.8)
                 .foregroundStyle(theme.faint)
-            heroButton(
-                "Reopen Last Active",
-                disabled: store.pendingGlobalActions.contains(.reopenLastActive) || store.pendingGlobalActions.contains(.stopAll)
-            ) {
-                Task { await store.reopenLastActive() }
-            }
+            reopenButton
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

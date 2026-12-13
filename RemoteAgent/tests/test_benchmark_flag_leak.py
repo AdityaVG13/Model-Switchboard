@@ -28,6 +28,24 @@ class BenchmarkFlagLeakTests(unittest.TestCase):
         (profiles / "a.env").write_text("PORT=8001\nSTART_COMMAND=true\nREQUEST_MODEL=a\n", encoding="utf-8")
         return agent.AgentService(agent.AgentConfiguration(root=root, profiles_dir=profiles))
 
+    def test_non_streaming_benchmark_reports_response_time_not_first_token(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self._service(Path(tmp))
+            profile = service.resolve_profile("a")
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = b'{"usage":{"completion_tokens":10}}'
+            with (
+                mock.patch.object(agent, "urlopen_no_redirect", return_value=response),
+                mock.patch.object(agent.time, "perf_counter", side_effect=[1.0, 1.25]),
+            ):
+                sample = service._benchmark_one(profile, {"prompt": "Hello"})
+            self.assertIsNone(sample["ttft_ms"])
+            self.assertEqual(sample["total_ms"], 250.0)
+            for averages in (service._benchmark_averages([sample]), {"ttft_ms": 250.0}):
+                row = service._benchmark_summary_row({"averages": averages})
+                self.assertIsNone(row["ttft_ms"])
+                self.assertEqual(row["total_ms"], 250.0)
+
     def test_flag_resets_when_log_path_unwritable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = self._service(Path(tmp))

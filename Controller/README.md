@@ -1,12 +1,12 @@
-# ModelSwitchboard Controller
+# Model Switchboard controller
 
-The production control plane is a native Swift service. Its implementation lives in `Sources/ModelSwitchboardControllerCore/`; the executable entrypoint is `Sources/ModelSwitchboardController/`.
+The local controller is a Swift service. [Controller core](../Sources/ModelSwitchboardControllerCore/) owns the HTTP API, profile status, and lifecycle. [The controller executable](../Sources/ModelSwitchboardController/) exposes the same service from the command line. See the [API reference](../SETUP.md#controller-api-contract) for routes.
 
 ## Runtime assets
 
 - `start-model-mac.sh` launches profile-backed model servers.
 - `stop-all-models.sh` safely stops tracked model processes.
-- `model-profiles/` contains user profiles and examples.
+- `model-profiles/examples/` contains templates. Copy a template into the active profiles directory before editing it.
 - `swiftbar/local-models.15s.sh` exposes the same controller through SwiftBar.
 
 The Swift controller owns profile parsing, status and health probes, lifecycle serialization, authentication, doctor diagnostics, Factory Droid sync, benchmark orchestration, status caching, and the `/api/*` HTTP service.
@@ -52,7 +52,7 @@ Source checkouts can install the same native service directly:
 ./Controller/install-model-switchboard-controller.sh
 ```
 
-No Python runtime is required by the controller or its tests.
+The native controller and this test target do not need Python. The separate `RemoteAgentConformanceTests` suite starts the real agent and needs Python 3.10 or later.
 
 ## Tests
 
@@ -60,4 +60,4 @@ No Python runtime is required by the controller or its tests.
 swift test --filter ModelSwitchboardControllerTests
 ```
 
-Coverage includes profile parsing, endpoint conflicts, lifecycle actions, authentication, request validation, status and doctor contracts, integrations, benchmarks, and a real loopback HTTP listener.
+The suite covers profile parsing, endpoint conflicts, lifecycle actions, authentication, status, doctor, integrations, and benchmarks. The [loopback test](tests/e2e/README.md) exercises the real HTTP listener. [Parser fixtures](tests/fuzz/README.md) cover malformed and shell-like input.

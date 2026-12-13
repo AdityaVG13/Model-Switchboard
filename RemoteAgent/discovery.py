@@ -1105,18 +1105,6 @@ _CLAIM_FLAG_EXPORT_KEYS = (
 _CLAIM_LAUNCH_SCRIPTS = ("ctrl.sh", "launch.sh", "start.sh", "run.sh", "serve.sh")
 
 
-def _memoized_is_dir(memo: dict[Path, bool], path: Path) -> bool:
-    cached = memo.get(path)
-    if cached is not None:
-        return cached
-    try:
-        ok = path.is_dir()
-    except OSError:
-        ok = False
-    memo[path] = ok
-    return ok
-
-
 def _claim_model_hint(flags: dict[str, str]) -> str:
     for key in _CLAIM_MODEL_KEYS:
         value = flags.get(key)
@@ -1182,33 +1170,16 @@ def _claim_display_name(flags: dict[str, str], model_hint: str, port: int) -> st
     return display or f"Port {port}"
 
 
-def _admit_scan_root_dir(
-    resolved: Path,
-    seen: set[Path],
-    primary: list[Path],
-    path_is_dir,
-) -> None:
-    if path_is_dir(resolved):
-        seen.add(resolved)
-        primary.append(resolved)
-
-
-def _admit_resolved_scan_root(
-    resolved: Path | None,
-    seen: set[Path],
-    primary: list[Path],
-    path_is_dir,
-) -> None:
-    if resolved is None or resolved in seen or is_os_runtime_path(resolved):
-        return
-    _admit_scan_root_dir(resolved, seen, primary, path_is_dir)
-
-
-def _admit_scan_roots(roots: list[Path], path_is_dir) -> list[Path]:
+def _admit_scan_roots(roots: list[Path]) -> list[Path]:
     primary: list[Path] = []
     seen: set[Path] = set()
     for root in roots:
-        _admit_resolved_scan_root(_try_normalize_scan_root(root), seen, primary, path_is_dir)
+        resolved = _try_normalize_scan_root(root)
+        if resolved is None or resolved in seen:
+            continue
+        seen.add(resolved)
+        if not is_os_runtime_path(resolved) and path_is_dir(resolved):
+            primary.append(resolved)
     primary.sort(key=lambda p: (len(p.parts), str(p)))
     return primary
 
@@ -1228,10 +1199,10 @@ def _hinted_claim_roots(listeners: list[dict[str, Any]] | None) -> list[Path]:
         return []
 
 
-def _optional_home_root(path_is_dir, primary_set: set[Path]) -> list[Path]:
+def _optional_home_root(primary_set: set[Path]) -> list[Path]:
     try:
         home = _normalize_scan_root(Path.home())
-        if path_is_dir(home) and home not in primary_set:
+        if home not in primary_set and path_is_dir(home):
             return [home]
     except OSError:
         pass
@@ -1243,13 +1214,45 @@ def _collect_claims(
     depth: int,
     claims: dict[int, dict[str, Any]],
     walked_remaining: dict[Path, int],
-    path_is_dir,
     limit: int,
 ) -> None:
     for root in roots:
-        _walk_claim_tree(root, 0, depth, claims, walked_remaining, path_is_dir, limit)
+        _walk_claim_tree(root, depth, claims, walked_remaining, limit)
         if len(claims) >= limit:
             return
+
+
+class PortClaimScanner:
+    """Share claim walks inside one request, only for identical resolved scopes.
+
+    The profile repository and discovery can have different roots. Keep their
+    claim precedence and budgets separate when they do. Results are read-only
+    for callers; a new request gets a new scanner and sees filesystem edits.
+    """
+
+    def __init__(self) -> None:
+        self._results: dict[
+            tuple[tuple[Path, ...], tuple[Path, ...], int, int, int], list[dict[str, Any]]
+        ] = {}
+
+    def scan(
+        self,
+        roots: list[Path] | None = None,
+        *,
+        agent_root: Path | None = None,
+        listeners: list[dict[str, Any]] | None = None,
+        max_depth: int = 3,
+        home_depth: int = 2,
+        limit: int = 64,
+    ) -> list[dict[str, Any]]:
+        primary = _admit_scan_roots((roots or []) + _configured_scan_roots(agent_root) + _hinted_claim_roots(listeners))
+        home = _optional_home_root(set(primary))
+        scope = (tuple(primary), tuple(home), max_depth, home_depth, limit)
+        if scope not in self._results:
+            self._results[scope] = _collect_primary_and_home_claims(
+                primary, home, max_depth=max_depth, home_depth=home_depth, limit=limit,
+            )
+        return self._results[scope]
 
 
 def scan_port_claim_directories(
@@ -1272,40 +1275,21 @@ def scan_port_claim_directories(
       • $HOME shallow claims always unioned (until limit)
         (developer homes are huge -- avoid re-walking when primary already hit)
 
-    Dirent work is bounded within one call: remaining-depth visit map skips
-    re-iterdir when roots overlap; is_dir is memoized for the scan.
+    The remaining-depth map skips repeated walks when roots overlap.
     """
-    primary, path_is_dir = _scan_claim_setup(roots, agent_root, listeners)
-    return _collect_primary_and_home_claims(
-        primary,
-        path_is_dir,
+    return PortClaimScanner().scan(
+        roots,
+        agent_root=agent_root,
+        listeners=listeners,
         max_depth=max_depth,
         home_depth=home_depth,
         limit=limit,
     )
 
 
-def _scan_claim_setup(
-    roots: list[Path] | None,
-    agent_root: Path | None,
-    listeners: list[dict[str, Any]] | None,
-) -> tuple[list[Path], Any]:
-    hinted = _hinted_claim_roots(listeners)
-    is_dir_memo: dict[Path, bool] = {}
-
-    def path_is_dir(path: Path) -> bool:
-        return _memoized_is_dir(is_dir_memo, path)
-
-    primary = _admit_scan_roots(
-        (roots or []) + _configured_scan_roots(agent_root) + hinted,
-        path_is_dir,
-    )
-    return primary, path_is_dir
-
-
 def _collect_primary_and_home_claims(
     primary: list[Path],
-    path_is_dir,
+    home: list[Path],
     *,
     max_depth: int,
     home_depth: int,
@@ -1313,32 +1297,14 @@ def _collect_primary_and_home_claims(
 ) -> list[dict[str, Any]]:
     claims: dict[int, dict[str, Any]] = {}
     walked_remaining: dict[Path, int] = {}
-    _collect_claims(primary, max_depth, claims, walked_remaining, path_is_dir, limit)
+    _collect_claims(primary, max_depth, claims, walked_remaining, limit)
     if len(claims) < limit:
-        _collect_claims(
-            _optional_home_root(path_is_dir, set(primary)),
-            home_depth,
-            claims,
-            walked_remaining,
-            path_is_dir,
-            limit,
-        )
+        _collect_claims(home, home_depth, claims, walked_remaining, limit)
     return [claims[key] for key in sorted(claims)]
 
 
 def _port_claim_markers(directory: Path) -> list[str]:
     return [m for m in PORT_CLAIM_MARKERS if path_is_regular_file(directory / m)]
-
-
-def _consider_port_claim(
-    directory: Path,
-    claims: dict[int, dict[str, Any]],
-    limit: int,
-    path_is_dir,
-) -> None:
-    if len(claims) >= limit or is_os_runtime_path(directory):
-        return
-    _admit_port_claim(directory, claims, path_is_regular_file)
 
 
 def _admit_port_claim(
@@ -1471,90 +1437,44 @@ def _claim_flags(directory: Path, path_is_regular_file) -> dict[str, str]:
     return {}
 
 
-def _skip_claim_walk(
-    directory: Path,
-    depth: int,
-    depth_limit: int,
-    claims: dict[int, dict[str, Any]],
-    walked_remaining: dict[Path, int],
-    limit: int,
-) -> bool:
-    if depth > depth_limit or len(claims) >= limit or is_os_runtime_path(directory):
-        return True
-    return _claim_walk_exhausted(directory, depth_limit - depth, walked_remaining)
-
-
-def _claim_walk_exhausted(
-    directory: Path, remaining: int, walked_remaining: dict[Path, int]
-) -> bool:
-    prior = walked_remaining.get(directory)
-    return prior is not None and prior >= remaining
-
-
 def _walk_claim_tree(
     directory: Path,
-    depth: int,
-    depth_limit: int,
+    remaining: int,
     claims: dict[int, dict[str, Any]],
     walked_remaining: dict[Path, int],
-    path_is_dir,
     limit: int,
 ) -> None:
-    if _skip_claim_walk(directory, depth, depth_limit, claims, walked_remaining, limit):
+    if remaining < 0 or len(claims) >= limit or walked_remaining.get(directory, -1) >= remaining:
         return
-    remaining = depth_limit - depth
+    # Check the resolved path as well as the name before reading any markers.
+    if is_os_runtime_path(directory):
+        return
     walked_remaining[directory] = remaining
-    _consider_port_claim(directory, claims, limit, path_is_dir)
-    if remaining == 0:
+    _admit_port_claim(directory, claims, path_is_regular_file)
+    if remaining == 0 or len(claims) >= limit:
         return
-    _walk_claim_children(
-        directory,
-        depth,
-        depth_limit,
-        claims,
-        walked_remaining,
-        path_is_dir,
-        limit,
-    )
+    for child in _claim_child_directories(directory):
+        _walk_claim_tree(child, remaining - 1, claims, walked_remaining, limit)
+        if len(claims) >= limit:
+            break
 
 
-def _claim_walk_entries(directory: Path) -> list[Path] | None:
+def _claim_child_directories(directory: Path) -> list[Path]:
+    # Use dirent type information instead of statting every non-directory.
     try:
-        return list(directory.iterdir())
+        with os.scandir(directory) as entries:
+            return [directory / entry.name for entry in entries if _is_claim_walk_child(entry)]
     except OSError:
-        return None
+        return []
 
 
-def _walk_claim_children(
-    directory: Path,
-    depth: int,
-    depth_limit: int,
-    claims: dict[int, dict[str, Any]],
-    walked_remaining: dict[Path, int],
-    path_is_dir,
-    limit: int,
-) -> None:
-    entries = _claim_walk_entries(directory)
-    if entries is None:
-        return
-    for entry in entries:
-        if not _is_claim_walk_child(entry, path_is_dir):
-            continue
-        _walk_claim_tree(
-            entry,
-            depth + 1,
-            depth_limit,
-            claims,
-            walked_remaining,
-            path_is_dir,
-            limit,
-        )
-
-
-def _is_claim_walk_child(entry: Path, path_is_dir) -> bool:
+def _is_claim_walk_child(entry: os.DirEntry[str]) -> bool:
     if entry.name in PROFILE_SCAN_SKIP_DIRS or entry.name.startswith("."):
         return False
-    return bool(path_is_dir(entry))
+    try:
+        return entry.is_dir(follow_symlinks=True)
+    except OSError:
+        return False
 
 
 def _unowned_agent_owns(
@@ -1685,16 +1605,14 @@ def _listener_priority(
     return (claimed, port)
 
 
-def _discovery_probe_state() -> tuple[list[dict[str, Any]], int, int, set[int]]:
-    return [], DISCOVERY_PROBE_BUDGET, os.getpid(), {DEFAULT_PORT}
-
-
 def _discover_prioritized_listeners(
     profile_ports: set[int],
     claim_ports: set[int],
     listeners: list[dict[str, Any]] | None,
+    probes_left: int,
 ) -> list[dict[str, Any]]:
-    discovered, probes_left, self_pid, agent_ports = _discovery_probe_state()
+    discovered: list[dict[str, Any]] = []
+    self_pid, agent_ports = os.getpid(), {DEFAULT_PORT}
     for listener in _prioritized_listeners(profile_ports, claim_ports, listeners):
         probes_left = _consider_discovered_listener(
             listener,
@@ -1713,12 +1631,11 @@ def discover_live_model_endpoints(
     profile_ports: set[int] | None = None,
     claim_ports: set[int] | None = None,
     listeners: list[dict[str, Any]] | None = None,
+    probe_budget: int = DISCOVERY_PROBE_BUDGET,
 ) -> list[dict[str, Any]]:
     """Discover model-looking listeners within a bounded probe budget."""
     return _discover_prioritized_listeners(
-        profile_ports or set(),
-        claim_ports or set(),
-        listeners,
+        profile_ports or set(), claim_ports or set(), listeners, probe_budget,
     )
 
 
@@ -1834,7 +1751,10 @@ def _discovery_pid(item: dict[str, Any], port: str, listeners: list[dict[str, An
 
 
 def _discovery_request_model(item: dict[str, Any], port: str) -> str:
-    return str(item.get("request_model") or item.get("model_hint") or f"port-{port}")
+    return str(first_present(
+        _claim_flags_dict(item).get("REQUEST_MODEL"), item.get("request_model"),
+        item.get("model_hint"), f"port-{port}",
+    ))
 
 
 def _discovery_alive_pid(item: dict[str, Any], port: str, listeners: list[dict[str, Any]] | None):
@@ -2049,16 +1969,16 @@ def _claim_flags_dict(claim: dict[str, Any]) -> dict[str, Any]:
 def _claim_profile_values(claim: dict[str, Any], port: str) -> dict[str, str]:
     name = f"port-{port}"
     claim_path = claim.get("path") or ""
-    request_s = str(first_present(claim.get("model_hint"), f"port-{port}"))
+    model_hint = str(first_present(claim.get("model_hint"), f"port-{port}"))
     flags_safe = _claim_flags_dict(claim)
     start, stop = _claim_launch_scripts(claim_path, (claim.get("start_command") or "").strip())
-    model_raw = str(first_present(flags_safe.get("MODEL"), flags_safe.get("MODEL_PATH"), request_s))
-    model_file = _claim_weight_file(flags_safe, model_raw, request_s)
+    model_raw = str(first_present(flags_safe.get("MODEL"), flags_safe.get("MODEL_PATH"), model_hint))
+    model_file = _claim_weight_file(flags_safe, model_raw, model_hint)
     values = _claim_profile_core_values(
         name=name,
         claim=claim,
         claim_path=claim_path,
-        request_s=request_s,
+        model_hint=model_hint,
         flags_safe=flags_safe,
         start=start,
         port=port,
@@ -2081,7 +2001,7 @@ def _claim_profile_core_values(
     name: str,
     claim: dict[str, Any],
     claim_path: str,
-    request_s: str,
+    model_hint: str,
     flags_safe: dict[str, Any],
     start: str,
     port: str,
@@ -2089,11 +2009,11 @@ def _claim_profile_core_values(
     model_file: str,
 ) -> dict[str, str]:
     return {
-        "DISPLAY_NAME": str(first_present(claim.get("display_name"), Path(request_s).name, name)),
+        "DISPLAY_NAME": str(first_present(claim.get("display_name"), Path(model_hint).name, name)),
         "RUNTIME": first_known(claim.get("runtime_hint")),
         "RUNTIME_LABEL": str(claim.get("runtime_label") or ""),
-        "REQUEST_MODEL": request_s,
-        "SERVER_MODEL_ID": _claim_server_model_id(flags_safe, request_s),
+        "REQUEST_MODEL": _discovery_request_model(claim, port),
+        "SERVER_MODEL_ID": _claim_server_model_id(flags_safe, model_hint),
         "PORT": port,
         "HOST": str(first_present(claim.get("host"), "127.0.0.1")),
         "START_COMMAND": start,

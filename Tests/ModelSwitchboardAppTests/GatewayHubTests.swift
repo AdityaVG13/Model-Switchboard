@@ -19,7 +19,8 @@ private func makeLocalStore() -> SwitchboardStore {
 private func makeHub(
     defaults: UserDefaults,
     keychainService: String,
-    autoStartRemoteRefresh: Bool = false
+    autoStartRemoteRefresh: Bool = false,
+    remoteClientFactory: SwitchboardStore.ControllerClientFactory? = nil
 ) -> GatewayHub {
     GatewayHub(
         localStore: makeLocalStore(),
@@ -30,7 +31,7 @@ private func makeHub(
                 controllerAuthToken: token,
                 gateway: GatewayContext(config: config),
                 autoStartRefresh: autoStartRemoteRefresh,
-                controllerClientFactory: { _, _ in throw TestBoom() }
+                controllerClientFactory: remoteClientFactory ?? { _, _ in throw TestBoom() }
             )
         },
         tokenStorageFactory: { id in
@@ -200,6 +201,70 @@ private func withTestDefaults(_ body: @MainActor (UserDefaults, String) throws -
                 == [hub.localStore.gateway.id, direct.id, tunneled.id]
         )
     }
+}
+
+@MainActor
+@Test func remoteOutageDoesNotMakeDashboardReopenHammerGateway() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [GatewayRecoveryURLProtocol.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    var reachable = false
+    let suite = "io.modelswitchboard.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let hub = makeHub(defaults: defaults, keychainService: suite, remoteClientFactory: { url, _ in
+        guard reachable else { throw URLError(.timedOut) }
+        return try ControllerClient(baseURLString: url, session: session)
+    })
+    let config = GatewayConfig.direct(name: "Test Gateway", baseURL: "http://gateway-recovery.test:8877")
+    hub.upsertGateway(config, token: "")
+    defer { hub.removeGateway(id: config.id) }
+    let remote = try #require(hub.runtime(id: config.id)).store
+    remote.statuses = [ModelFixtures.profileStatus()]
+    let lastSeen = Date.now.addingTimeInterval(-30)
+    remote.lastUpdated = lastSeen
+    remote.refreshState = .refreshed
+
+    for seconds in [3, 6, 12, 24, 48, 60, 60] {
+        await remote.refresh()
+        let retry = try #require(remote.remoteRefreshRetry)
+        #expect(retry.delay == .seconds(seconds))
+        #expect(!remote.canAutomaticallyRefresh(at: retry.notBefore - .milliseconds(1)))
+        #expect(remote.canAutomaticallyRefresh(at: retry.notBefore))
+    }
+    #expect(remote.lastError != nil)
+    #expect(remote.statusFreshness(relativeTo: .now) == .stale)
+    #expect(remote.lastUpdated == lastSeen)
+    #expect(hub.storesNeedingOpenRefresh(now: .now).map(\.gateway.id) == [hub.localStore.gateway.id])
+
+    let outage = remote.refreshState
+    remote.refreshState = outage.beginningRefresh()
+    #expect(hub.storesAvailableForManualRefresh.map(\.gateway.id) == [hub.localStore.gateway.id])
+    remote.refreshState = outage
+    reachable = true
+    await remote.refresh()
+    #expect(remote.lastError == nil)
+    #expect(remote.displayedReadyProfiles == 0)
+    #expect(hub.storesNeedingOpenRefresh(now: .now.addingTimeInterval(6)).contains { $0 === remote })
+}
+
+private final class GatewayRecoveryURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "gateway-recovery.test" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        do {
+            let (response, data) = try StressController().response(for: request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }
 
 @MainActor

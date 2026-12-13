@@ -146,12 +146,17 @@ class _NoHTTPRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 def _urlopen_no_redirect(request: urllib.request.Request, timeout: float):
-    # Empty ProxyHandler so HTTP(S)_PROXY cannot pull loopback health/discovery
-    # (or benchmark prompts) off-box on corp GPU hosts.
-    opener = urllib.request.build_opener(
-        _NoHTTPRedirectHandler(),
-        urllib.request.ProxyHandler({}),
-    )
+    # build_opener eagerly loads system trust roots, even for a plain HTTP probe.
+    # Admit only HTTP(S) handlers and no ProxyHandler, so probes and benchmark
+    # prompts never use HTTP(S)_PROXY. HTTPS retains the default verified context.
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.UnknownHandler())
+    opener.add_handler(urllib.request.HTTPHandler())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    opener.add_handler(_NoHTTPRedirectHandler())
+    opener.add_handler(urllib.request.HTTPErrorProcessor())
+    if request.type == "https":
+        opener.add_handler(urllib.request.HTTPSHandler())
     return opener.open(request, timeout=timeout)
 
 class AgentError(Exception):
@@ -2056,7 +2061,7 @@ def _llm_rate_interval_elapsed(last_ts: Any, now: float) -> bool:
 
 
 def _llm_rate_cache_hit(state: dict[str, Any], now: float) -> dict[str, Any] | None:
-    if _llm_rate_interval_elapsed(state.get("last_ts"), now):
+    if _llm_rate_interval_elapsed(state.get("cached_at"), now):
         return None
     cached = state.get("cached_result")
     return dict(cached) if isinstance(cached, dict) else None
@@ -2092,12 +2097,18 @@ def sample_llm_serving_rates(base_url: str, allow_remote: bool = False) -> dict[
 
 def _sample_fresh_llm_rates(root: str, state: dict[str, Any]) -> dict[str, Any] | None:
     backend = _detect_llm_backend(root)
-    if backend is None:
-        return None
-    result = _empty_llm_rate_result(backend)
-    _run_llm_rate_sampler(backend, root, state, result)
+    if backend is None or backend == "health":
+        result = _sample_live_health_rates(root)
+        if result is None:
+            return None
+        if backend is None:
+            _store_llm_backend(state, "health", time.monotonic())
+    else:
+        result = _empty_llm_rate_result(backend)
+        _run_llm_rate_sampler(backend, root, state, result)
     with _LLM_RATE_LOCK:
         state["cached_result"] = dict(result)
+        state["cached_at"] = time.monotonic()
     return result
 
 
@@ -2174,6 +2185,26 @@ def _sample_vllm_rates(root: str, state: dict[str, Any], result: dict[str, Any])
     result["kv_cache_usage"] = parse_prometheus_metric_sum(text, "vllm:gpu_cache_usage_perc")
     result["requests_running"] = parse_prometheus_metric_sum(text, "vllm:num_requests_running")
     result["requests_waiting"] = parse_prometheus_metric_sum(text, "vllm:num_requests_waiting")
+
+
+def _nonnegative_finite_number(value: Any) -> float | int | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float("inf"):
+        return value
+    return None
+
+
+def _sample_live_health_rates(root: str) -> dict[str, Any] | None:
+    health = _json_object(_http_text(f"{root}/health", "application/json", 1.5))
+    live = health.get("live") if health and health.get("warming") is not True else None
+    if not isinstance(live, dict):
+        return None
+    decode = _nonnegative_finite_number(live.get("decode_tokens_per_second"))
+    prefill = _nonnegative_finite_number(live.get("prefill_tokens_per_second"))
+    if decode is None and prefill is None:
+        return None
+    result = _empty_llm_rate_result("health")
+    result.update(tok_s=decode, prompt_tok_s=prefill)
+    return result
 
 
 def _sglang_server_info(root: str) -> dict[str, Any] | None:

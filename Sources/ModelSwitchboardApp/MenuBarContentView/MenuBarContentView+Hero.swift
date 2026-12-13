@@ -26,8 +26,6 @@ extension MenuBarContentView {
             profile: profile,
             store: store,
             context: .local,
-            decodeTokensPerSecond: decodeTokensPerSecond(for: profile.profile),
-            ttftMilliseconds: ttftMilliseconds(for: profile.profile),
             onOpenBenchmarks: { setInspectorPanel(.benchmarks) },
             theme: theme,
             accent: accent

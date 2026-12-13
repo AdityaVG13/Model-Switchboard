@@ -1,23 +1,7 @@
-# Controller Real-Service E2E
+# Controller HTTP integration test
 
-These tests start the native Swift HTTP listener and exercise its API over loopback. They do not patch controller behavior.
+This test starts `ControllerHTTPServer` in the test process on `127.0.0.1`. It uses a temporary controller root and checks that `/api/status` rejects a request with no token and returns the profile list with the configured bearer token. It stops the listener at the end. It does not exercise LaunchAgent registration or the installed app.
 
-## Mock Risk Matrix
-
-| Code Path | Production Impact | Mock Divergence Risk | Last Bug from Mock | Score |
-|---|---:|---:|---|---:|
-| Native controller HTTP status/auth/cache flow | 3 | 3 | N/A | 9 |
-
-Score 9 requires mock-free coverage. The controller process owns authentication, request routing, profile discovery, watchdog startup, and status-cache writes; an in-process mocked handler can miss process/env/path behavior.
-
-## Harness Rules
-
-- Starts `ControllerHTTPServer` with an isolated temporary controller root.
-- Uses `127.0.0.1` and blocks non-local URLs.
-- Cancels the native listener after each test.
-
-Run:
-
-```bash
+```sh
 swift test --filter nativeHTTPServerPassesRealServiceE2E
 ```

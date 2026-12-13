@@ -4,11 +4,12 @@ import ModelSwitchboardCore
 extension ActiveProfileHeroView {
     @ViewBuilder
     var localTrailingMetrics: some View {
-        if let tok = decodeTokensPerSecond {
+        let benchmark = store.benchmarkResult(for: profile.profile)
+        if let tok = benchmark?.decodeTokensPerSec {
             tokPerSecondTile(tok)
         }
-        if let ttft = ttftMilliseconds {
-            ttftTile(ttft)
+        if let elapsedMS = benchmark?.totalMS {
+            responseTimeTile(elapsedMS)
         }
     }
 
@@ -26,13 +27,8 @@ extension ActiveProfileHeroView {
     }
 
     var compactRemoteBenchLabel: String? {
-        var parts: [String] = []
-        if let tok = decodeTokensPerSecond {
-            parts.append(String(format: "%.1f t/s", tok))
-        }
-        if let ttft = ttftMilliseconds {
-            parts.append(String(format: "%.0f ms", ttft))
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard let parts = store.benchmarkResult(for: profile.profile)?.compactMetricLabels,
+              !parts.isEmpty else { return nil }
+        return parts.joined(separator: " · ")
     }
 }

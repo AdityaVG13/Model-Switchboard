@@ -9,7 +9,7 @@ extension UserFacingControllerError {
         case .invalidResponse:
             return "Invalid controller response"
         case .serverError(let value):
-            return serverErrorCopy(value)
+            return ControllerClientError.serverErrorCopy(value)
         case .invalidBaseURL:
             return "Controller URL is invalid. Check Settings."
         }
@@ -25,13 +25,5 @@ extension UserFacingControllerError {
                 : "Remote agent hit an internal error. Try Update, or check the agent log on the host."
         }
         return "Gateway HTTP \(status)."
-    }
-
-    static func serverErrorCopy(_ value: String) -> String {
-        let trimmed = value.trimmed
-        if trimmed.hasPrefix("{") || trimmed.hasPrefix("[") {
-            return "Controller returned an error."
-        }
-        return value
     }
 }

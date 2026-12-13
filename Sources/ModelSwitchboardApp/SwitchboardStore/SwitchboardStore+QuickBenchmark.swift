@@ -3,9 +3,9 @@ import ModelSwitchboardCore
 
 extension SwitchboardStore {
     func quickBenchmark(_ profiles: [String]? = nil) async {
-        guard canStartQuickBenchmark else { return }
+        guard benchmarkAvailability() == .available else { return }
         let action = benchmarkAction(for: profiles)
-        guard pendingGlobalActions.insert(action).inserted else { return }
+        pendingGlobalActions.insert(action)
         activeBenchmarkProfiles = profiles ?? []
         defer {
             pendingGlobalActions.remove(action)

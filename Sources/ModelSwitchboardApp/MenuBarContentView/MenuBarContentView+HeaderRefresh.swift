@@ -6,7 +6,7 @@ extension MenuBarContentView {
         // Keep a fixed-size control: swapping ProgressView for the
         // button reflows the header and flashes the transparent
         // MenuBarExtra window (black flicker on spam-refresh).
-        let isRefreshing = hub.allStores.contains(where: \.isRefreshing)
+        let isRefreshing = hub.storesAvailableForManualRefresh.isEmpty
         return Button {
             hub.refreshAll()
         } label: {

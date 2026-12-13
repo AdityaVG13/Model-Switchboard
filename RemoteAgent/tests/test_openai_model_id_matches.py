@@ -1,4 +1,4 @@
-"""openai_model_id_matches accepts basename vs full-path /v1/models ids."""
+"""Identity rules for OpenAI-compatible model discovery."""
 
 from __future__ import annotations
 
@@ -14,49 +14,25 @@ from model_switchboard_agent import ANY_MODEL_ID, openai_model_id_matches  # noq
 
 
 class OpenAIModelIdMatchesTests(unittest.TestCase):
-    def test_basename_expected_matches_full_path_id(self) -> None:
-        ids = [
-            "/data/models/KyleHessling1/Qwopus3.6-27B-Fusion-Q8/Qwopus3.6-27B-Fusion-Q8_0.gguf"
-        ]
-        self.assertTrue(
-            openai_model_id_matches("Qwopus3.6-27B-Fusion-Q8_0.gguf", ids)
+    def test_matches_only_the_expected_identity_or_an_explicit_alternative(self) -> None:
+        path = "/weights/demo.gguf"
+        cases = (
+            ("demo.gguf", [path], None, True),
+            (path, [path], None, True),
+            (path, ["demo.gguf"], None, True),
+            ("other.gguf", [path], None, False),
+            ("demo.gguf", ["demo-chat"], "demo-chat", True),
+            ("demo.gguf", ["other-chat"], "demo-chat", False),
+            (None, ["demo-chat"], None, False),
+            ("", ["demo-chat"], None, False),
+            ("", [], None, False),
+            (ANY_MODEL_ID, ["demo-chat"], None, True),
+            (ANY_MODEL_ID, [], None, False),
         )
-
-    def test_full_path_expected_matches_full_path_id(self) -> None:
-        full = "/data/models/x/model.gguf"
-        self.assertTrue(openai_model_id_matches(full, [full]))
-
-    def test_request_model_alias_matches(self) -> None:
-        ids = ["/weights/model.gguf"]
-        self.assertTrue(
-            openai_model_id_matches(
-                "model.gguf",
-                ids,
-                "/weights/model.gguf",
-            )
-        )
-
-    def test_no_expected_id_never_matches(self) -> None:
-        # L23: None means "no expected id" - identity must be verifiable.
-        # The old "None matches anything" encoding is gone; use ANY_MODEL_ID
-        # for an explicit accept-any.
-        self.assertFalse(openai_model_id_matches(None, ["a"]))
-        self.assertFalse(openai_model_id_matches("", ["a"]))
-        self.assertFalse(openai_model_id_matches("", []))
-        self.assertTrue(openai_model_id_matches(ANY_MODEL_ID, ["a"]))
-        self.assertFalse(openai_model_id_matches(ANY_MODEL_ID, []))
-
-    def test_full_path_expected_matches_basename_id(self) -> None:
-        # Explicit basename rule, other direction: expected full path vs
-        # basename id from the server.
-        self.assertTrue(
-            openai_model_id_matches("/data/models/x/model.gguf", ["model.gguf"])
-        )
-
-    def test_mismatch(self) -> None:
-        self.assertFalse(
-            openai_model_id_matches("other.gguf", ["/data/models/x/model.gguf"])
-        )
+        for expected, served, alias, matches in cases:
+            with self.subTest(expected=expected, served=served, alias=alias):
+                aliases = (alias,) if alias is not None else ()
+                self.assertEqual(openai_model_id_matches(expected, served, *aliases), matches)
 
 
 if __name__ == "__main__":

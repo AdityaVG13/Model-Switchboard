@@ -17,13 +17,14 @@ extension BenchmarkService {
         let results = prompts.map { run(prompt: $0, profile: profile) }
         let successful = results.filter { $0["error"] == nil }
         let current = service.status(for: profile)
-        if !keepRunning, !before.running { try? service.stop(name) }
+        if !keepRunning, !before.lifecycle.isActive { try? service.stop(name) }
         return [
             "profile": name,
             "runtime": profile.runtime,
             "rss_mb": current.rssMB as Any,
             "averages": [
-                "ttft_ms": average(successful.compactMap { $0["ttft_ms"] as? Double }) as Any,
+                "ttft_ms": NSNull(),
+                "total_ms": average(successful.compactMap { $0["total_ms"] as? Double }) as Any,
                 "decode_tokens_per_sec": average(successful.compactMap { $0["decode_tokens_per_sec"] as? Double }) as Any,
                 "e2e_tokens_per_sec": average(successful.compactMap { $0["e2e_tokens_per_sec"] as? Double }) as Any,
             ],

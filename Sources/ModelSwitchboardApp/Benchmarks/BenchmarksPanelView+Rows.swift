@@ -23,9 +23,9 @@ extension BenchmarksPanelView {
             }
 
             HStack(spacing: 6) {
-                metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.decodeTokensPerSec), unit: "decode t/s", emphasized: true)
+                metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.decodeTokensPerSec), unit: "output t/s", emphasized: true)
                 metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.e2eTokensPerSec), unit: "e2e t/s")
-                metricColumn(BenchmarkMetricFormatting.milliseconds(best?.ttftMS), unit: "TTFT ms")
+                metricColumn(BenchmarkMetricFormatting.milliseconds(best?.totalMS), unit: "response ms")
                 metricColumn(gigabytes(best?.rssMB), unit: "RSS GB")
             }
         }

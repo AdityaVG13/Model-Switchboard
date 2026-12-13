@@ -25,14 +25,7 @@ extension SwitchboardStore {
         pendingProfileActions[profile]?.label
     }
 
-    func isBenchmarkInFlight(for profile: String? = nil) -> Bool {
-        if benchmark?.running == true { return true }
-        if let profile {
-            return pendingGlobalActions.contains(.benchmark(profile: profile))
-                || pendingGlobalActions.contains(.benchmarkSelected)
-                || pendingGlobalActions.contains(.benchmarkAll)
-        }
-
-        return pendingGlobalActions.contains(where: \.isBenchmark)
+    var isBenchmarkInFlight: Bool {
+        benchmark?.running == true || pendingGlobalActions.contains(where: \.isBenchmark)
     }
 }

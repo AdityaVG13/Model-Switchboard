@@ -12,11 +12,10 @@ extension ActiveProfileHeroView {
             .foregroundStyle(theme.sub)
     }
 
-    func ttftTile(_ ttft: Double) -> some View {
-        Text(String(format: "%.0f ms", ttft))
+    func responseTimeTile(_ elapsedMS: Double) -> some View {
+        Text(String(format: "%.0f ms total", elapsedMS))
             .font(.system(size: 10).monospacedDigit())
             .foregroundStyle(theme.sub)
-            .accessibilityLabel("TTFT \(Int(ttft.rounded())) milliseconds")
     }
 
     @ViewBuilder

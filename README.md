@@ -17,12 +17,12 @@
 </p>
 
 <p>
-  <a href="VERSION"><img alt="Version" src="https://img.shields.io/badge/version-2.1.0-blue?style=flat-square"></a>
+  <a href="VERSION"><img alt="Version" src="https://img.shields.io/badge/version-2.1.1-blue?style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
   <a href="#requirements"><img alt="Platform" src="https://img.shields.io/badge/macOS-14%2B-lightgrey?style=flat-square&logo=apple&logoColor=white"></a>
   <a href="Package.swift"><img alt="Swift" src="https://img.shields.io/badge/swift-6.0-orange?style=flat-square&logo=swift&logoColor=white"></a>
   <a href="https://github.com/AdityaVG13/Model-Switchboard/actions/workflows/release.yml"><img alt="Release" src="https://img.shields.io/github/actions/workflow/status/AdityaVG13/Model-Switchboard/release.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=release"></a>
-  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep--a--changelog-EF6155?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Next release notes" src="https://img.shields.io/badge/changelog-next%20release-EF6155?style=flat-square"></a>
 </p>
 
 <br/>
@@ -78,8 +78,8 @@ Click **Activate**. Every other model stops. The one you picked comes up at an O
   <p><strong>Panel</strong><br/>One-tap <code>Activate</code> / <code>Stop</code> per model, hero card for the live model, live CPU / RAM / GPU sparklines, benchmark tok/s inline, <code>Sync Droid</code>, and the Benchmarks side panel.</p>
 </td>
 <td align="center" width="50%" valign="top">
-  <img src="Resources/Brand/panel-benchmarks.png" alt="In-app Benchmarks panel: latest-run summary, prefill scaling (TTFT by context), and ranked best-decode bars per model" width="320"/>
-  <p><strong>Benchmarks panel</strong><br/>Latest-run summary, <em>prefill scaling</em> (TTFT at 1k/4k/8k context), and ranked decode bars. <code>Export CSV</code>; every run lands as JSON + Markdown under <code>Controller/benchmark-results/</code>.</p>
+  <img src="Resources/Brand/panel-benchmarks.png" alt="In-app Benchmarks panel: latest-run summary, response time by context, and ranked best-decode bars per model" width="320"/>
+  <p><strong>Benchmarks panel</strong><br/>See decode rates and full-response latency for local and remote models, and export the selected report as CSV. Each host keeps its latest JSON and Markdown reports. See <a href="SETUP.md#benchmark-artifacts">benchmark artifacts</a> for paths and timing details.</p>
 </td>
 </tr>
 </table>
@@ -88,7 +88,7 @@ Click **Activate**. Every other model stops. The one you picked comes up at an O
 
 ## Runtimes
 
-Model Switchboard does not keep a list of supported runners. Anything that serves an OpenAI-compatible `/v1` endpoint can be started, health-checked, switched, and benchmarked:
+Model Switchboard can check and benchmark an OpenAI-compatible endpoint. To start and switch servers, give Model Switchboard a launch command, a binary, or a profile for a built-in adapter:
 
 | You have | Profile says |
 |---|---|
@@ -242,7 +242,7 @@ If something looks off, these labels tell you what the app is seeing right now:
 
 ## What's new
 
-See **[CHANGELOG.md](CHANGELOG.md)** for release-by-release detail and **[Releases](https://github.com/AdityaVG13/Model-Switchboard/releases)** for signed DMG downloads. Current version: **2.1.0**.
+See **[CHANGELOG.md](CHANGELOG.md)** for changes in the next release and **[Releases](https://github.com/AdityaVG13/Model-Switchboard/releases)** for earlier notes and signed DMG downloads. Current version: **2.1.1**.
 
 ---
 
@@ -260,7 +260,7 @@ Deeper material:
 
 > **[SETUP.md](SETUP.md)**: first-launch path, profile formats, supported runtimes, health checks, controller API contract, build-from-source flow, release pipeline, Raycast power-user notes, troubleshooting, and known limitations.
 > **[Controller/RUNTIME_SUPPORT.md](Controller/RUNTIME_SUPPORT.md)**: canonical runtime table, launch modes, profile templates, readiness modes.
-> **[CHANGELOG.md](CHANGELOG.md)**: release-by-release changes and distribution hardening notes.
+> **[CHANGELOG.md](CHANGELOG.md)**: changes in the next release.
 
 *The app's **Help** button is a short in-app version of the first-launch path. This repo's SETUP.md is the full reference.*
 

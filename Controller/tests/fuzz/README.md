@@ -1,19 +1,9 @@
-# Controller Fuzzing Fixtures
+# Controller parser fixtures
 
-`ModelSwitchboardControllerTests` covers these parser and request boundaries with native Swift fixtures.
-
-Covered boundaries:
-
-- declarative `.env` profile parsing
-- JSON profile normalization
-- profile-derived URL validation
-- controller JSON request parsing
-- non-HTTP URL rejection before network calls
-
-Run only this harness:
+[`corpus/`](corpus/) holds regression inputs for declarative `.env` and JSON profiles. The test replays these files; it does not generate new inputs. It checks that malformed profiles are rejected and that shell-like text is treated as data.
 
 ```sh
-swift test --filter ModelSwitchboardControllerTests
+swift test --filter nativeProfileParserReplaysFuzzCorpusWithoutExecutingLiterals
 ```
 
-The harness writes only to temporary directories.
+HTTP request parsing is tested separately in `Tests/ModelSwitchboardControllerTests/ControllerRouterTests.swift`.

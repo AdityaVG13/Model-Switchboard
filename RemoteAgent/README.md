@@ -1,4 +1,4 @@
-# Model Switchboard Remote Agent
+# Model Switchboard remote agent
 
 This stdlib-only Python 3.10+ agent (`model_switchboard_agent.py`,
 `agent_core.py`, and `discovery.py`) lets the Mac app control Linux/Unix model hosts. It uses the
@@ -22,7 +22,9 @@ cd Model-Switchboard/RemoteAgent
 ./install-remote-agent.sh
 ```
 
-Re-run the same method to update. Installation uses
+The app’s **Update** action uses `--upgrade` to retain the installed
+agent’s bind mode, port, and token settings. Pass `--upgrade` for a manual
+update as well. Installation uses
 `~/.local/share/model-switchboard-agent/`, creates `~/model-profiles/` with
 sample templates, and enables a systemd user service when available. Run
 `loginctl enable-linger $USER` to keep it running after logout.
@@ -52,7 +54,7 @@ Daemon-style runtimes (`ollama`, LiteLLM, …) are monitored health-only.
 
 The installer prints a pairing code; regenerate it with `link`:
 
-```
+```text
 modelswitchboard-gateway://user@host?name=gpu&agent_port=8877
 ```
 
@@ -75,7 +77,7 @@ editable fields; the gateway gets a named panel section.
   The agent binds only the host's Tailscale address (WireGuard-encrypted,
   tailnet-only, never the open LAN), **requires a bearer token by default**,
   and prints a **direct** pairing code using its MagicDNS name
-  (`modelswitchboard-gateway://host.example.ts.net?…&mode=direct`).
+  (`modelswitchboard-gateway://host.example.invalid?…&mode=direct`).
   Paste the link **and** the generated token into the Mac gateway form.
   You are then connected as a Direct URL gateway with no SSH involved.
 
@@ -118,28 +120,36 @@ model-switchboard-agent kill-all          # nuclear: force-stop every profile
 
 ### Models vs the agent
 
-The systemd agent is always on; launched models are child processes. Closing
-a terminal or logging out does **not** stop them. After `stop`, `stop-all`, or
-`kill-all`, `nvidia-smi` should show no model process. Large vLLM unloads can
-take ~90s; use `--force` / `kill-all` if one hangs.
+With the systemd user service and lingering enabled, the agent stays running after logout. The agent tracks the models it launches. `stop-all` targets managed profiles, not unrelated GPU processes. Use `--force` only if a managed model fails to stop gracefully.
 
 ## Contract
 
-Same routes, auth rules, status codes, and JSON field names as the macOS
-controller (see `SETUP.md` → "Controller API contract"): `/api/status`,
-`/api/doctor`, `/api/start`, `/api/stop`, `/api/restart`, `/api/switch`,
-`/api/stop-all`. Benchmarks and integrations are macOS-controller features;
-the agent answers those endpoints with structured "unsupported" responses.
+The agent implements the shared [controller API](../SETUP.md#controller-api-contract) for profile status, lifecycle, doctor, and benchmarks. `GET /api/ports` adds listener discovery, and `GET /api/host/metrics` adds host metrics. `GET /api/integrations` returns an empty list; integration actions are not supported on the remote agent.
+
+Remote benchmarks use the model endpoint on the remote host, not the Mac. The agent writes `latest.json` and `latest.md` to `<agent-root>/run/benchmarks/` when a benchmark finishes. See [benchmark artifacts](../SETUP.md#benchmark-artifacts) for timing and export details.
 
 ```bash
 # Native Swift conformance; the real agent is the system under test.
 swift test --filter RemoteAgentConformanceTests
 ```
 
-## Discovery (host-generic)
+## Optional live throughput
 
-The agent does **not** invent models or assume a host layout (no hard-coded
-`/data/launch`, no fixed product ports). On each `/api/status` it merges:
+Existing llama.cpp, vLLM, and SGLang telemetry readers still work. Other
+runtimes can expose rates in a JSON object at `/health` on the model endpoint:
+
+```json
+{"live": {"decode_tokens_per_second": 37.5, "prefill_tokens_per_second": 128.0}}
+```
+
+Either field may be supplied. Values must be finite, non-negative numbers in
+actual tokens per second. This is optional telemetry, not an OpenAI API
+requirement or a readiness check. If the endpoint supplies no valid rates,
+the menu leaves throughput blank.
+
+## Discovery
+
+On each `/api/status` the agent merges:
 
 1. **Profiles:** `.env` / `.json` in the profiles folder (start/stop/manage).
 2. **Listening ports:** Ports.app-style inventory (`ss`/`lsof`) plus short probes
@@ -152,8 +162,7 @@ The agent does **not** invent models or assume a host layout (no hard-coded
    - env: `MODEL_SWITCHBOARD_SCAN_ROOTS=/path/a:/path/b`
    - config: `~/.local/share/model-switchboard-agent/config.json` → `"scan_roots": ["…"]`
 
-Identity comes from `/v1/models`, process argv (`-m`, `vllm serve …`), or
-flags keys that already exist. It never fabricates an HF repo name.
+A discovered listener is visible but cannot be started until it has a profile or a launch folder. For a named launch folder, `REQUEST_MODEL` is the ID sent in inference requests. The default `openai-models` readiness check accepts `SERVER_MODEL_ID` or `REQUEST_MODEL` from `/v1/models`, including equivalent model filenames and paths. A folder with no identity hint can accept any nonempty model list. A successful generic `/health` response does not override the readiness check for a named folder.
 
 ```bash
 model-switchboard-agent ports          # listening + claims

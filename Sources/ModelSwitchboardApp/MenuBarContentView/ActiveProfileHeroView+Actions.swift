@@ -14,10 +14,10 @@ extension ActiveProfileHeroView {
             ) {
                 Task { await store.stop(profile.profile) }
             }
-            actionButton("Restart", disabled: isBusy) {
+            HeroActionButton(title: "Restart", theme: theme, disabled: isBusy) {
                 Task { await store.restart(profile.profile) }
             }
-            actionButton("Benchmark", disabled: isBusy || !canBenchmark) {
+            HeroActionButton(title: "Benchmark", theme: theme, disabled: isBusy || !canBenchmark) {
                 onOpenBenchmarks?()
                 Task { await store.quickBenchmark([profile.profile]) }
             }

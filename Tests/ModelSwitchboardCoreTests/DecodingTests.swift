@@ -133,9 +133,17 @@ import ModelSwitchboardTestSupport
     let auth = ControllerClientError.httpError(status: 401, body: #"{"error":"unauthorized"}"#)
     #expect(auth.errorDescription?.contains("{") != true)
     #expect(auth.errorDescription?.localizedCaseInsensitiveContains("auth") == true)
+}
 
-    let jsonServer = ControllerClientError.serverError(#"{"error":"internal_error"}"#)
-    #expect(jsonServer.errorDescription?.contains("{") != true)
+@Test(arguments: [
+    (#"{"error":"internal_error"}"#, "Controller returned an error."),
+    (#"  ["private body"]"#, "Controller returned an error."),
+    ("Profile is unavailable", "Profile is unavailable"),
+])
+func controllerErrorDisplayHidesRawBodies(body: String, expected: String) {
+    let error = ControllerClientError.serverError(body)
+    #expect(error.errorDescription == expected)
+    #expect(UserFacingControllerError.description(for: error) == expected)
 }
 
 @Test func userFacingControllerErrorIsSharedAcrossClients() {

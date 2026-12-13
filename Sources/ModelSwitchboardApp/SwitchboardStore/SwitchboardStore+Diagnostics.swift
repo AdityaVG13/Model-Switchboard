@@ -3,7 +3,7 @@ import ModelSwitchboardCore
 
 extension SwitchboardStore {
     func considerAutoBenchmarks() {
-        guard canStartBenchmarkNow else { return }
+        guard benchmarkAvailability() == .available else { return }
         guard let profile = statuses.first(where: {
             $0.isBoardVisible && $0.ready && !autoBenchmarkedProfiles.contains($0.profile)
         })?.profile else {

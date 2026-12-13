@@ -131,6 +131,58 @@ import Testing
   }
 }
 
+@Test func nonStreamingBenchmarkSeparatesResponseTimeFromFirstToken() throws {
+  try withFixtureRoot { fixture in
+    let benchmark = fixture.service.benchmarks
+    let prompt = try #require(benchmark.promptCases(suite: "context").first)
+    let response = ProcessResult(status: 0, stdout: #"{"usage":{"completion_tokens":10}}"#, stderr: "")
+    let sample = benchmark.decodeBenchmark(prompt: prompt, result: response, elapsedMS: 250)
+    #expect(sample["ttft_ms"] is NSNull)
+    #expect(sample["total_ms"] as? Double == 250)
+
+    let saved: [String: Any] = ["averages": ["ttft_ms": 250.0], "results": [sample]]
+    let row = benchmark.latestRow(saved)
+    let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any]
+    #expect(wire?["ttft_ms"] == nil)
+    #expect(wire?["total_ms"] as? Double == 250)
+    let cases = wire?["prefill_cases"] as? [[String: Any]]
+    #expect(cases?.first?["total_ms"] as? Double == 250)
+  }
+}
+
+@Test func benchmarkLeavesAnAlreadyReadyEndpointAloneWithoutAnOwnedPID() throws {
+  try withFixtureRoot(profileBodies: [:]) { fixture in
+    let configuration = try ControllerConfiguration(root: fixture.configuration.root, port: 0)
+    let service = fixture.service
+    let server = ControllerHTTPServer(
+      configuration: configuration, router: ControllerRouter(service: service, authToken: nil))
+    try server.start()
+    defer { server.stop() }
+    for _ in 0..<30 {
+      if let port = server.listener?.port?.rawValue, port != 0 { break }
+      Thread.sleep(forTimeInterval: 0.05)
+    }
+    let port = try #require(server.listener?.port?.rawValue)
+    try #require(port != 0)
+    let stopped = fixture.temporary.appendingPathComponent("stop-command-ran")
+    try """
+    REQUEST_MODEL=external-model
+    PORT=\(port)
+    HEALTHCHECK_MODE=http-200
+    HEALTHCHECK_URL=http://127.0.0.1:\(port)/api/benchmark/status
+    STOP_COMMAND=touch '\(stopped.path)'
+    STOP_COMMAND_ONLY=1
+    """.write(
+      to: fixture.configuration.profilesDirectory.appendingPathComponent("external.env"),
+      atomically: true, encoding: .utf8)
+    let profile = try service.profiles.profile(named: "external")
+    try #require(service.status(for: profile).lifecycle == .readyUnowned)
+    _ = try service.benchmarks.runProfile(
+      name: profile.name, profile: profile, prompts: [], allowConcurrent: false, keepRunning: false)
+    #expect(!FileManager.default.fileExists(atPath: stopped.path))
+  }
+}
+
 @Test func nativeHTTPServerPassesRealServiceE2E() throws {
   try withFixtureRoot { fixture in
     let port = UInt16.random(in: 20_000...50_000)

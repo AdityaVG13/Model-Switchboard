@@ -3,9 +3,7 @@ import ModelSwitchboardCore
 
 extension ProfileListRowView {
     var canBenchmark: Bool {
-        profile.ready
-            && store.canStartBenchmarkNow
-            && !store.isBenchmarkInFlight(for: profile.profile)
+        store.benchmarkAvailability(for: profile) == .available
     }
 
     var benchmarkLabel: String {
@@ -16,15 +14,11 @@ extension ProfileListRowView {
     }
 
     var benchmarkUnavailableLabel: String {
-        if !profile.ready {
-            return "Benchmark disabled · model not ready on :\(profile.port)"
+        switch store.benchmarkAvailability(for: profile) {
+        case .notReady: return "Benchmark disabled · model not ready on :\(profile.port)"
+        case .running: return "Benchmark running\(gatewayDisplayName.map { " on \($0)" } ?? "")…"
+        case .coolingDown: return "Benchmark cooling down"
+        case .available: return "Benchmark unavailable"
         }
-        if store.benchmark?.running == true {
-            return "Benchmark running\(gatewayDisplayName.map { " on \($0)" } ?? "")…"
-        }
-        if !store.canStartBenchmarkNow {
-            return "Benchmark cooling down"
-        }
-        return "Benchmark unavailable"
     }
 }

@@ -9,11 +9,12 @@ extension BenchmarkService {
         return BenchmarkLatestRow(
             profile: report["profile"] as? String,
             runtime: report["runtime"] as? String,
-            ttftMS: (averages["ttft_ms"] as? NSNumber)?.doubleValue,
+            ttftMS: nil,
             decodeTokensPerSec: (averages["decode_tokens_per_sec"] as? NSNumber)?.doubleValue,
             e2eTokensPerSec: (averages["e2e_tokens_per_sec"] as? NSNumber)?.doubleValue,
             rssMB: (report["rss_mb"] as? NSNumber)?.doubleValue,
-            prefillCases: prefill.isEmpty ? nil : prefill
+            prefillCases: prefill.isEmpty ? nil : prefill,
+            totalMS: ((averages["total_ms"] ?? averages["ttft_ms"]) as? NSNumber)?.doubleValue
         )
     }
 
@@ -22,8 +23,9 @@ extension BenchmarkService {
         return BenchmarkPrefillCase(
             label: (item["benchmark"] as? String ?? "").replacingOccurrences(of: "prefill-", with: ""),
             promptEstTokens: (item["prompt_est_tokens"] as? NSNumber)?.intValue,
-            ttftMS: (item["ttft_ms"] as? NSNumber)?.doubleValue,
-            decodeTokensPerSec: (item["decode_tokens_per_sec"] as? NSNumber)?.doubleValue
+            ttftMS: nil,
+            decodeTokensPerSec: (item["decode_tokens_per_sec"] as? NSNumber)?.doubleValue,
+            totalMS: (item["total_ms"] as? NSNumber)?.doubleValue
         )
     }
 }
