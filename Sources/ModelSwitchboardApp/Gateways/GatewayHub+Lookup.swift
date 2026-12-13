@@ -1,6 +1,4 @@
 import Foundation
-import Observation
-import OSLog
 import ModelSwitchboardCore
 
 extension GatewayHub {

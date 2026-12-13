@@ -146,12 +146,17 @@ class _NoHTTPRedirectHandler(urllib.request.HTTPRedirectHandler):
         return None
 
 def _urlopen_no_redirect(request: urllib.request.Request, timeout: float):
-    # Empty ProxyHandler so HTTP(S)_PROXY cannot pull loopback health/discovery
-    # (or benchmark prompts) off-box on corp GPU hosts.
-    opener = urllib.request.build_opener(
-        _NoHTTPRedirectHandler(),
-        urllib.request.ProxyHandler({}),
-    )
+    # build_opener eagerly loads system trust roots, even for a plain HTTP probe.
+    # Admit only HTTP(S) handlers and no ProxyHandler, so probes and benchmark
+    # prompts never use HTTP(S)_PROXY. HTTPS retains the default verified context.
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.UnknownHandler())
+    opener.add_handler(urllib.request.HTTPHandler())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    opener.add_handler(_NoHTTPRedirectHandler())
+    opener.add_handler(urllib.request.HTTPErrorProcessor())
+    if request.type == "https":
+        opener.add_handler(urllib.request.HTTPSHandler())
     return opener.open(request, timeout=timeout)
 
 class AgentError(Exception):
@@ -264,7 +269,7 @@ RUNTIME_SPECS: dict[str, tuple[str, list[str], str]] = {
     "text-generation-webui": ("text-generation-webui", ["managed", "openai-compatible", "launcher"], "adapter"),
     "localai": ("LocalAI", ["external", "openai-compatible", "multi-backend"], "external"),
     "external": ("OpenAI-compatible endpoint", ["external", "openai-compatible"], "external"),
-    "command": ("Custom command", ["managed", "custom", "openai-compatible"], "command"),
+    "command": ("Custom", ["managed", "custom", "openai-compatible"], "command"),
     "mlx": ("MLX", ["managed", "openai-compatible", "mlx", "apple-silicon"], "adapter"),
     "rvllm-mlx": ("rVLLM MLX", ["managed", "openai-compatible", "mlx", "continuous-batching"], "adapter"),
     "vllm-mlx": ("vLLM-MLX", ["managed", "openai-compatible", "mlx", "server"], "adapter"),
@@ -285,6 +290,76 @@ RUNTIME_SPECS: dict[str, tuple[str, list[str], str]] = {
     # L07-part: unknown is a first-class runtime id, not a special-cased string.
     "unknown": ("Unknown", ["discovered", "external"], "external"),
 }
+
+_TRANSPARENT_WRAPPERS = frozenset({
+    "env", "exec", "nohup", "nice", "sudo", "taskset", "numactl", "stdbuf", "timeout",
+})
+# Shells, interpreters and containers front a server rather than being one.
+_OPAQUE_WRAPPERS = frozenset({
+    "bash", "sh", "zsh", "docker", "podman", "uv", "uvx", "conda", "node", "bun",
+})
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z0-9_]+=")
+
+
+# `docker run` options that take no value; every other option consumes the
+# next token unless written `--opt=value`.
+_CONTAINER_BOOL_OPTIONS = frozenset({
+    "--rm", "--init", "--privileged", "--read-only", "--detach", "--interactive",
+    "--tty", "--publish-all", "--no-healthcheck", "--oom-kill-disable",
+})
+
+
+def container_run_image(arguments: list[str]) -> tuple[str, list[str]] | None:
+    """(image repository name, args after the image) for `run ... IMAGE ...`.
+
+    Registry, tag and digest are dropped ("ghcr.io/a/zeta:1" -> "zeta"). None
+    when this is not a `run` or the image is an undefined `$VAR`. Mirrors
+    RuntimeCatalog.containerImageName in the Mac controller.
+    """
+    if not arguments or arguments[0] != "run":
+        return None
+    index = 1
+    while index < len(arguments):
+        token = arguments[index]
+        if token.startswith("--"):
+            index += 1 if ("=" in token or token in _CONTAINER_BOOL_OPTIONS) else 2
+        elif token.startswith("-") and len(token) > 1:
+            index += 1 if set(token[1:]) <= set("dirtP") else 2
+        else:
+            break
+    if index >= len(arguments) or "$" in arguments[index]:
+        return None
+    image = arguments[index].split("@", 1)[0].rsplit("/", 1)[-1].split(":", 1)[0]
+    return (image, arguments[index + 1:]) if image else None
+
+
+def launcher_program_name(command: str | None) -> str | None:
+    """First real program on a launcher command line, or None if hidden.
+
+    Skips `exec`, env-style wrappers, VAR=value assignments and flags; a
+    `docker|podman run` is named after its image; a script, interpreter or
+    unnamed container hides the runner. Mirrors RuntimeCatalog.programName in
+    the Mac controller.
+    """
+    tokens = [raw.strip("\"'") for raw in (command or "").split()]
+    for index, token in enumerate(tokens):
+        if not token or token.startswith("-") or token.isdigit() or _ASSIGNMENT_RE.match(token):
+            continue
+        if "$" in token:
+            # A variable the launcher never defined cannot name anything.
+            return None
+        name = Path(os.path.expanduser(token)).name
+        lowered = name.lower()
+        if lowered in _TRANSPARENT_WRAPPERS:
+            continue
+        if lowered in ("docker", "podman"):
+            run = container_run_image(tokens[index + 1:])
+            return run[0] if run else None
+        if lowered in _OPAQUE_WRAPPERS or lowered.startswith("python") or lowered.endswith(".sh"):
+            return None
+        return name
+    return None
+
 
 def canonical_runtime(value: str | None) -> str:
     # L06: an absent runtime stays unknown - never silently "llama.cpp".
@@ -518,7 +593,22 @@ class Profile:
             launch_mode = "command"
         elif self.values.get("LAUNCH_MODE"):
             launch_mode = self.values["LAUNCH_MODE"].lower()
-        return label, tags, launch_mode
+        return self._display_label(label), tags, launch_mode
+
+    def _display_label(self, catalog_label: str) -> str:
+        """RUNTIME_LABEL, else a launcher's program name, else the catalog label.
+
+        Mirrors RuntimeCatalog.displayLabel in the Mac controller.
+        """
+        override = (self.values.get("RUNTIME_LABEL") or "").strip()
+        if override:
+            return override
+        if self.runtime == "command":
+            for command in (self.values.get("SERVER_BIN"), self.values.get("START_COMMAND")):
+                program = launcher_program_name(command)
+                if program:
+                    return program
+        return catalog_label
 
     @property
     def runtime_tags(self) -> list[str]:
@@ -1971,7 +2061,7 @@ def _llm_rate_interval_elapsed(last_ts: Any, now: float) -> bool:
 
 
 def _llm_rate_cache_hit(state: dict[str, Any], now: float) -> dict[str, Any] | None:
-    if _llm_rate_interval_elapsed(state.get("last_ts"), now):
+    if _llm_rate_interval_elapsed(state.get("cached_at"), now):
         return None
     cached = state.get("cached_result")
     return dict(cached) if isinstance(cached, dict) else None
@@ -2007,12 +2097,18 @@ def sample_llm_serving_rates(base_url: str, allow_remote: bool = False) -> dict[
 
 def _sample_fresh_llm_rates(root: str, state: dict[str, Any]) -> dict[str, Any] | None:
     backend = _detect_llm_backend(root)
-    if backend is None:
-        return None
-    result = _empty_llm_rate_result(backend)
-    _run_llm_rate_sampler(backend, root, state, result)
+    if backend is None or backend == "health":
+        result = _sample_live_health_rates(root)
+        if result is None:
+            return None
+        if backend is None:
+            _store_llm_backend(state, "health", time.monotonic())
+    else:
+        result = _empty_llm_rate_result(backend)
+        _run_llm_rate_sampler(backend, root, state, result)
     with _LLM_RATE_LOCK:
         state["cached_result"] = dict(result)
+        state["cached_at"] = time.monotonic()
     return result
 
 
@@ -2089,6 +2185,26 @@ def _sample_vllm_rates(root: str, state: dict[str, Any], result: dict[str, Any])
     result["kv_cache_usage"] = parse_prometheus_metric_sum(text, "vllm:gpu_cache_usage_perc")
     result["requests_running"] = parse_prometheus_metric_sum(text, "vllm:num_requests_running")
     result["requests_waiting"] = parse_prometheus_metric_sum(text, "vllm:num_requests_waiting")
+
+
+def _nonnegative_finite_number(value: Any) -> float | int | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < float("inf"):
+        return value
+    return None
+
+
+def _sample_live_health_rates(root: str) -> dict[str, Any] | None:
+    health = _json_object(_http_text(f"{root}/health", "application/json", 1.5))
+    live = health.get("live") if health and health.get("warming") is not True else None
+    if not isinstance(live, dict):
+        return None
+    decode = _nonnegative_finite_number(live.get("decode_tokens_per_second"))
+    prefill = _nonnegative_finite_number(live.get("prefill_tokens_per_second"))
+    if decode is None and prefill is None:
+        return None
+    result = _empty_llm_rate_result("health")
+    result.update(tok_s=decode, prompt_tok_s=prefill)
+    return result
 
 
 def _sglang_server_info(root: str) -> dict[str, Any] | None:

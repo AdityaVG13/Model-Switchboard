@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import ModelSwitchboardCore
 
 extension SSHTunnelManager {
     static func canConnectLoopback(port: UInt16) -> Bool {
@@ -17,7 +16,6 @@ extension SSHTunnelManager {
         } ?? false
     }
 
-    /// True when nothing is currently bound to `127.0.0.1:port`.
     static func isLoopbackPortFree(_ port: UInt16) -> Bool {
         guard port != 0 else { return false }
         return withLoopbackStreamSocket { bindLoopback($0, port: port) } ?? false

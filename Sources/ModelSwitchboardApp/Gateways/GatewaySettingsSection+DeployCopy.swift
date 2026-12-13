@@ -1,10 +1,9 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension GatewaySettingsSection {
     func deploySuccessSuffix(pairingLink: String?) -> String {
         pairingLink == nil
-            ? "" : " The host printed its pairing code, so the connection details check out."
+            ? "" : " The installer printed a pairing code."
     }
 
     func tailscaleTokenHint(authToken: String?) -> String {

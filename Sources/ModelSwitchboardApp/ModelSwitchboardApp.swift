@@ -20,6 +20,7 @@ struct ModelSwitchboardApp: App {
 
     init() {
         GatewayPlusMigration.importIfNeeded(to: .standard)
+        DashboardFilterPreferences.migrateLegacyDefault(in: .standard)
         // DMG-drag upgraders bypass install.sh, so the Plus login item is
         // cleaned here too: a stale Plus auto-launch would fight the unified
         // app over the menu bar and the controller port. Silent no-op when

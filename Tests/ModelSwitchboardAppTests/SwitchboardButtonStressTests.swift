@@ -82,6 +82,13 @@ import ModelSwitchboardTestSupport
         assertStoreClean(store, after: "Sync Droid")
     }
 
+    store.lastBenchmarkStartedAt = nil
+    store.benchmark = StressController.idleBenchmark
+    store.pendingGlobalActions.insert(.benchmark(profile: StressTestConfig.profile))
+    await store.quickBenchmark()
+    #expect(controller.countsSnapshot()["POST /api/benchmark/start"] == nil)
+    store.pendingGlobalActions.remove(.benchmark(profile: StressTestConfig.profile))
+
     for _ in 0..<iterations {
         store.lastBenchmarkStartedAt = nil
         store.benchmark = StressController.idleBenchmark

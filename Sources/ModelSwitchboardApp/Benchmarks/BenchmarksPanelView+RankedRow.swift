@@ -2,11 +2,16 @@ import SwiftUI
 import ModelSwitchboardCore
 
 extension BenchmarksPanelView {
-    func rankedRow(_ row: BenchmarkLatestRow, isTop: Bool, maxDecode: Double, gatewayLabel: String?) -> some View {
+    func rankedRow(
+        _ row: BenchmarkLatestRow,
+        isTop: Bool,
+        maxDecode: Double,
+        names: BenchmarkRowNames
+    ) -> some View {
         let fraction = max(0, min(1, (row.decodeTokensPerSec ?? 0) / maxDecode))
 
         return HStack(spacing: 10) {
-            rankedRowIdentity(row, gatewayLabel: gatewayLabel)
+            rankedRowIdentity(row, names: names)
             rankedRowBar(fraction: fraction, isTop: isTop)
             Text("\(BenchmarkMetricFormatting.tokensPerSecond(row.decodeTokensPerSec)) t/s")
                 .font(.system(size: 11, design: .monospaced).monospacedDigit())

@@ -1,14 +1,10 @@
-# Raycast Integration
+# Raycast integration
 
-Model Switchboard ships a small controller CLI plus a few Raycast Script Commands for operators who prefer keyboard-driven local model control.
+Use Raycast Script Commands to check readiness, open the app, or run local controller actions from the keyboard.
 
 ## What to point Raycast at
 
-Add this directory as a Raycast Script Commands folder:
-
-- `Integrations/Raycast/Script Commands`
-
-Raycast will index the scripts after you add the directory or run `Reload Script Directories`.
+Add `Integrations/Raycast/Script Commands` as a Script Commands folder in Raycast. Keep it in the checkout: the scripts resolve `Scripts/model-switchboardctl` relative to that folder. Run **Reload Script Directories** if Raycast does not list them.
 
 ## Available commands
 
@@ -24,7 +20,4 @@ These scripts default to `http://127.0.0.1:8877`.
 
 Optional environment variables:
 
-- `MODEL_SWITCHBOARD_URL`
-- `MODEL_SWITCHBOARD_APP_PATH`
-
-If you move the controller or app bundle, set those in the script or your shell environment.
+- `MODEL_SWITCHBOARD_URL`: override the controller URL in the environment Raycast gives the scripts.

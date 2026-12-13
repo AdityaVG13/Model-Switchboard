@@ -19,7 +19,16 @@ extension MenuBarContentView {
             status,
             filterID: profileFilter,
             isDisplayedRunning: MenuBarContentView.isDisplayedRunning(status, in: store),
-            isBusy: store.isBusy(profile: status.profile)
+            isBusy: store.isBusy(profile: status.profile),
+            aliases: filterAliases
+        )
+    }
+
+    /// Runners merged under one chip name in Settings, across every gateway.
+    var filterAliases: [String: String] {
+        DashboardFilterPreferences.runtimeAliases(
+            hub.allStores.flatMap(\.sortedStatuses),
+            labelOverrides: DashboardFilterPreferences.decodeLabelOverrides(filterChipLabelsRaw)
         )
     }
 }

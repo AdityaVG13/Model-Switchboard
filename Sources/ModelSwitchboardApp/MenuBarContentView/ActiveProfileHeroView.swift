@@ -12,8 +12,7 @@ struct ActiveProfileHeroView: View {
     let store: SwitchboardStore
     var context: Context = .local
     var hostMetrics: HostMetricsPayload? = nil
-    var decodeTokensPerSecond: Double? = nil
-    var ttftMilliseconds: Double? = nil
+
     /// Mac-reachable URL for remote heroes (forwarded / rewritten).
     var reachableEndpointURL: String? = nil
     var onOpenBenchmarks: (() -> Void)? = nil

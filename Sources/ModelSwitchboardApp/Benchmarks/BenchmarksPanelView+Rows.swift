@@ -2,7 +2,7 @@ import SwiftUI
 import ModelSwitchboardCore
 
 extension BenchmarksPanelView {
-    func summaryCard(_ latest: BenchmarkLatestReport, gatewayLabel: String?) -> some View {
+    func summaryCard(_ latest: BenchmarkLatestReport, names: BenchmarkRowNames) -> some View {
         let best = BenchmarkMetricFormatting.sortedRowsForDisplay(latest.rows).first
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -11,21 +11,21 @@ extension BenchmarksPanelView {
                     .font(.system(size: 10, weight: .semibold))
                     .kerning(0.8)
                     .foregroundStyle(theme.faint)
-                Text(BenchmarkMetricFormatting.benchmarkName(best))
+                Text(names.name(best))
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(theme.label)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(suiteLine(latest: latest, best: best, gatewayLabel: gatewayLabel))
+                Text(suiteLine(latest: latest, runtime: names.runtime(best)))
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(theme.sub)
                     .lineLimit(1)
             }
 
             HStack(spacing: 6) {
-                metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.decodeTokensPerSec), unit: "decode t/s", emphasized: true)
+                metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.decodeTokensPerSec), unit: "output t/s", emphasized: true)
                 metricColumn(BenchmarkMetricFormatting.tokensPerSecond(best?.e2eTokensPerSec), unit: "e2e t/s")
-                metricColumn(BenchmarkMetricFormatting.milliseconds(best?.ttftMS), unit: "TTFT ms")
+                metricColumn(BenchmarkMetricFormatting.milliseconds(best?.totalMS), unit: "response ms")
                 metricColumn(gigabytes(best?.rssMB), unit: "RSS GB")
             }
         }

@@ -16,7 +16,7 @@ extension RemoteAgentDeployer {
         stdin: Data,
         errorBox: PipeBox
     ) {
-        armSSHDeadline(process)
+        SSHInvocation.armDeadline(process, timeout: sshDeadline)
         writeSSHStdin(stdinPipe, data: stdin, errorBox: errorBox)
     }
 }

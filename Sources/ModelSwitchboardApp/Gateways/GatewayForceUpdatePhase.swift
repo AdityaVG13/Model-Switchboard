@@ -1,6 +1,5 @@
 import Foundation
 
-/// Operator-visible progress for a Mac-driven remote gateway hard update.
 enum GatewayForceUpdatePhase: Equatable, Sendable {
     case idle
     case updating(String)

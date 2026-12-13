@@ -11,8 +11,20 @@ extension SwitchboardStore {
         lastBenchmarkStartedAt?.addingTimeInterval(Constants.benchmarkCooldownSeconds)
     }
 
-    var canStartBenchmarkNow: Bool {
-        benchmark?.running != true && benchmarkCooldownRemaining <= 0
+    enum BenchmarkAvailability {
+        case available, notReady, running, coolingDown
+    }
+
+    func benchmarkAvailability(for profile: ModelProfileStatus? = nil) -> BenchmarkAvailability {
+        if let profile, !profile.ready { return .notReady }
+        if isBenchmarkInFlight { return .running }
+        if benchmarkCooldownRemaining > 0 { return .coolingDown }
+        return .available
+    }
+
+    func benchmarkResult(for profile: String) -> BenchmarkLatestRow? {
+        benchmark?.latest?.rows.lazy.filter { $0.profile == profile }
+            .max(by: { ($0.decodeTokensPerSec ?? -1) < ($1.decodeTokensPerSec ?? -1) })
     }
 
     var benchmarkCooldownLabel: String? {

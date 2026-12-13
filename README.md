@@ -17,12 +17,12 @@
 </p>
 
 <p>
-  <a href="VERSION"><img alt="Version" src="https://img.shields.io/badge/version-2.1.0-blue?style=flat-square"></a>
+  <a href="VERSION"><img alt="Version" src="https://img.shields.io/badge/version-2.2.0-blue?style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
   <a href="#requirements"><img alt="Platform" src="https://img.shields.io/badge/macOS-14%2B-lightgrey?style=flat-square&logo=apple&logoColor=white"></a>
   <a href="Package.swift"><img alt="Swift" src="https://img.shields.io/badge/swift-6.0-orange?style=flat-square&logo=swift&logoColor=white"></a>
   <a href="https://github.com/AdityaVG13/Model-Switchboard/actions/workflows/release.yml"><img alt="Release" src="https://img.shields.io/github/actions/workflow/status/AdityaVG13/Model-Switchboard/release.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=release"></a>
-  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep--a--changelog-EF6155?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Next release notes" src="https://img.shields.io/badge/changelog-next%20release-EF6155?style=flat-square"></a>
 </p>
 
 <br/>
@@ -42,7 +42,7 @@
 
 ---
 
-Running local models on an Apple Silicon Mac often means juggling terminal windows and ad-hoc launch scripts, with no single view of **what's actually running.** Model Switchboard puts common local runtimes -- `llama.cpp`, MLX, Ollama, vLLM, SGLang, TGI, MLC-LLM, Mistral.rs, oMLX, vLLM-MLX, rVLLM MLX, LM Studio, Jan, and named command launchers -- behind **one menu bar panel.**
+Running local models on an Apple Silicon Mac often means juggling terminal windows and ad-hoc launch scripts, with no single view of **what's actually running.** Model Switchboard puts whatever runtimes you use -- any server with an OpenAI-compatible endpoint, on this Mac or a remote box -- behind **one menu bar panel.**
 
 Click **Activate**. Every other model stops. The one you picked comes up at an OpenAI-compatible endpoint. Readiness comes from health probes, not process presence alone.
 
@@ -59,8 +59,8 @@ Click **Activate**. Every other model stops. The one you picked comes up at an O
 <p>A profile is marked ready when a real <code>/v1/models</code> probe (or your custom HTTP check) succeeds. If a managed runtime crashes overnight, the controller restarts it automatically.</p>
 </td>
 <td align="center" width="33%" valign="top">
-<h3>35+ runtimes under one contract</h3>
-<p>Native adapters for <code>llama.cpp</code>, MLX, vLLM-MLX, rVLLM MLX, Ollama, vLLM, SGLang, TGI. Named launchers and external endpoints round out the rest. See <a href="Controller/RUNTIME_SUPPORT.md">RUNTIME_SUPPORT</a>.</p>
+<h3>Any runtime, one contract</h3>
+<p>No list of approved runners. A profile names its runtime and how to start it; the dashboard filters build themselves from the runtimes you actually use. See <a href="#runtimes">Runtimes</a>.</p>
 </td>
 </tr>
 </table>
@@ -78,25 +78,29 @@ Click **Activate**. Every other model stops. The one you picked comes up at an O
   <p><strong>Panel</strong><br/>One-tap <code>Activate</code> / <code>Stop</code> per model, hero card for the live model, live CPU / RAM / GPU sparklines, benchmark tok/s inline, <code>Sync Droid</code>, and the Benchmarks side panel.</p>
 </td>
 <td align="center" width="50%" valign="top">
-  <img src="Resources/Brand/panel-benchmarks.png" alt="In-app Benchmarks panel: latest-run summary, prefill scaling (TTFT by context), and ranked best-decode bars per model" width="320"/>
-  <p><strong>Benchmarks panel</strong><br/>Latest-run summary, <em>prefill scaling</em> (TTFT at 1k/4k/8k context), and ranked decode bars. <code>Export CSV</code>; every run lands as JSON + Markdown under <code>Controller/benchmark-results/</code>.</p>
+  <img src="Resources/Brand/panel-benchmarks.png" alt="In-app Benchmarks panel: latest-run summary, response time by context, and ranked best-decode bars per model" width="320"/>
+  <p><strong>Benchmarks panel</strong><br/>See decode rates and full-response latency for local and remote models, and export the selected report as CSV. Each host keeps its latest JSON and Markdown reports. See <a href="SETUP.md#benchmark-artifacts">benchmark artifacts</a> for paths and timing details.</p>
 </td>
 </tr>
 </table>
 
 ---
 
-## Runtimes supported
+## Runtimes
 
-Model Switchboard keys off the runtime. Any backend that exposes an OpenAI-compatible endpoint can be health-checked, switched, and tagged. Qwen, Gemma, Llama, Mistral, GLM, DeepSeek, and other local models work through whichever backend serves them.
+Model Switchboard can check and benchmark an OpenAI-compatible endpoint. To start and switch servers, give Model Switchboard a launch command, a binary, or a profile for a built-in adapter:
 
-| Support level | Runtimes and providers |
+| You have | Profile says |
 |---|---|
-| **Native command adapters** | `llama.cpp`, MLX / `mlx_lm.server`, `rVLLM MLX`, `vLLM-MLX`, `Ollama`, `vLLM`, `SGLang`, Hugging Face `TGI`, `llama-cpp-python` |
-| **Named launcher profiles** | `DDTree MLX`, `TurboQuant`, `oMLX`, `Mistral.rs`, `MLC-LLM`, `LightLLM`, `FastChat`, `OpenLLM`, `Nexa`, `ExLlamaV2`, `Aphrodite`, `LMDeploy`, `MLX Omni Server`, `MLX OpenAI Server`, `MLX Serve`, `text-generation-webui`, `KoboldCpp`, `TabbyAPI`, `llamafile` |
-| **External endpoints** | `LM Studio`, `Jan`, `LocalAI`, `LiteLLM`, `ollmlx`, Triton-backed OpenAI-compatible servers, or any local/custom OpenAI-compatible base URL |
+| A server binary or script | `RUNTIME=<any name>` plus `START_COMMAND=...` (or `SERVER_BIN=...`) |
+| Something already running (desktop app, proxy, another box) | `LAUNCH_MODE=external` plus `BASE_URL=...` |
+| A launch folder on a remote gateway | Nothing -- the agent discovers it and names the runtime from what the launcher `exec`s |
 
-Use `RUNTIME_TAGS` for model-level traits such as `coding`, `q8`, `long-context`, `vision`, or `agentic`. The full canonical runtime table lives in [Controller/RUNTIME_SUPPORT.md](Controller/RUNTIME_SUPPORT.md).
+**The dashboard filters build themselves.** The strip shows *All*, *Running*, and each runtime your profiles actually use across this Mac and every gateway, most-used first. Runners you don't use never appear. *Settings → Dashboard filters → Custom* pins a fixed set instead.
+
+**Chips are named after the runner.** A `START_COMMAND` profile is labelled by the program it launches (`tensorfold serve ...` shows as **tensorfold**); one hidden behind a shell script or container shows as **Custom**. Rename any chip with the pencil in *Settings → Dashboard filters*; giving it another chip's name merges the two (handy when one runner is packaged differently on two hosts), and clearing the name splits them again. Set `RUNTIME_LABEL=` in a profile to name it everywhere, remote gateways included.
+
+A few common runtimes also have built-in launch adapters that turn `MODEL_PATH`, `CONTEXT_SIZE`, and friends into the right flags, so their profiles can skip `START_COMMAND`; that table lives in [Controller/RUNTIME_SUPPORT.md](Controller/RUNTIME_SUPPORT.md). Use `RUNTIME_TAGS` for model-level traits such as `coding`, `q8`, `long-context`, `vision`, or `agentic`.
 
 ---
 
@@ -110,7 +114,7 @@ Everything` span all gateways.
 | Install/pair/update | In *Settings → Remote Gateways*, paste a `modelswitchboard-gateway://` pairing code, or enter `user` + `host` and click **Install Agent on Host**. **Update** on the dashboard, Remote Hosts, or Settings pushes the bundled agent over SSH and refreshes models. `curl \| bash` is the no-app fallback. |
 | SSH (recommended) | Loopback-only agent; app-managed `BatchMode` tunnel uses your SSH config/keys/agent, never passwords, and forwards model ports for Mac-reachable copied URLs. |
 | Tailscale/direct | `--tailscale` binds only the WireGuard tailnet address and uses MagicDNS without a tunnel. Plain-LAN non-loopback binds require `--unsafe-bind` plus a ≥16-byte bearer token stored in Keychain. |
-| Profiles/runtimes | Remote default: `~/model-profiles/`; Mac controller also supports `--profiles-dir`. `link` scans existing `.env` / `.json`. Templates: vLLM, llama.cpp, SGLang, TGI; use `START_COMMAND` otherwise. |
+| Profiles/runtimes | Remote default: `~/model-profiles/`; Mac controller also supports `--profiles-dir`. `link` scans existing `.env` / `.json`. Port-claim launch folders are discovered automatically; use `START_COMMAND` for anything else. |
 
 See [RemoteAgent/README.md](RemoteAgent/README.md) for commands, auth/security,
 discovery/API routes, and troubleshooting; also see [SETUP.md](SETUP.md#remote-gateways).
@@ -184,7 +188,7 @@ Every profile must resolve to a unique endpoint. Reusing the same `HOST:PORT` or
 
 **Optional: a remote GPU box.** Settings → Remote Gateways → paste a `modelswitchboard-gateway://` pairing code, or enter `user` + `host` and click **Install Agent on Host**. See [RemoteAgent/README.md](RemoteAgent/README.md).
 
-> Using your own runtime or launcher? Any OpenAI-compatible endpoint works. The controller has adapters and tags for MLX, Ollama, vLLM, SGLang, TGI, llama-cpp-python, rVLLM MLX, vLLM-MLX, DDTree MLX, TurboQuant, Mistral.rs, MLC-LLM, LightLLM, FastChat, OpenLLM, Nexa, ExLlamaV2, Aphrodite, LMDeploy, LiteLLM, external endpoints, and generic binaries. See [runtime support](Controller/RUNTIME_SUPPORT.md).
+> Using your own runtime or launcher? Name it in `RUNTIME=` and give the command in `START_COMMAND=`; it gets its own dashboard filter automatically. See [Runtimes](#runtimes).
 
 <details>
 <summary><strong>I already downloaded the app; create profiles for the runtimes I have</strong></summary>
@@ -238,7 +242,7 @@ If something looks off, these labels tell you what the app is seeing right now:
 
 ## What's new
 
-See **[CHANGELOG.md](CHANGELOG.md)** for release-by-release detail and **[Releases](https://github.com/AdityaVG13/Model-Switchboard/releases)** for signed DMG downloads. Current version: **2.1.0**.
+See **[CHANGELOG.md](CHANGELOG.md)** for changes in the next release and **[Releases](https://github.com/AdityaVG13/Model-Switchboard/releases)** for earlier notes and signed DMG downloads. Current version: **2.2.0**.
 
 ---
 
@@ -256,7 +260,7 @@ Deeper material:
 
 > **[SETUP.md](SETUP.md)**: first-launch path, profile formats, supported runtimes, health checks, controller API contract, build-from-source flow, release pipeline, Raycast power-user notes, troubleshooting, and known limitations.
 > **[Controller/RUNTIME_SUPPORT.md](Controller/RUNTIME_SUPPORT.md)**: canonical runtime table, launch modes, profile templates, readiness modes.
-> **[CHANGELOG.md](CHANGELOG.md)**: release-by-release changes and distribution hardening notes.
+> **[CHANGELOG.md](CHANGELOG.md)**: changes in the next release.
 
 *The app's **Help** button is a short in-app version of the first-launch path. This repo's SETUP.md is the full reference.*
 

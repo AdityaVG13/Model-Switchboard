@@ -19,7 +19,7 @@ public enum RuntimeCatalog {
             specs[profile.runtime]
             ?? RuntimeSpec(label: profile.runtime, tags: ["managed", "custom"], launchMode: "adapter")
         return RuntimeSpec(
-            label: spec.label,
+            label: displayLabel(for: profile, catalogLabel: spec.label),
             tags: spec.tags,
             launchMode: launchMode(for: profile, fallback: spec.launchMode)
         )

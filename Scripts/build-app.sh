@@ -8,6 +8,8 @@ APP_NAME="Model Switchboard.app"
 PRODUCT_NAME="ModelSwitchboard.app"
 SOURCE_APP="$ROOT_DIR/.xcodebuild/Build/Products/$CONFIGURATION/$PRODUCT_NAME"
 TARGET_APP="$DIST_DIR/$APP_NAME"
+# shellcheck source=Scripts/codesign-local.sh
+. "$ROOT_DIR/Scripts/codesign-local.sh"
 
 strip_macho_binaries() {
   local bundle_path="$1"
@@ -33,6 +35,6 @@ mkdir -p "$DIST_DIR"
 cp -R "$SOURCE_APP" "$TARGET_APP"
 strip_macho_binaries "$TARGET_APP"
 xattr -dr com.apple.quarantine "$TARGET_APP" >/dev/null 2>&1 || true
-codesign --force --deep --sign - "$TARGET_APP" >/dev/null 2>&1 || true
+sign_local_app "$TARGET_APP"
 
 printf 'app=%s\n' "$TARGET_APP"

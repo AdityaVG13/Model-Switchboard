@@ -5,8 +5,8 @@ extension SettingsAppearanceSection {
     func filterChipLabel(
         chip: DashboardFilterChip,
         selected: Bool,
-        locked: Bool,
-        cannotAdd: Bool
+        cannotAdd: Bool,
+        detail: String?
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -16,7 +16,7 @@ extension SettingsAppearanceSection {
                 .font(.system(size: 12.5))
                 .foregroundStyle(theme.label)
             Spacer(minLength: 0)
-            filterChipAccessory(locked: locked, cannotAdd: cannotAdd)
+            filterChipAccessory(chip: chip, cannotAdd: cannotAdd, detail: detail)
         }
         .contentShape(Rectangle())
         .opacity(cannotAdd ? 0.55 : 1)

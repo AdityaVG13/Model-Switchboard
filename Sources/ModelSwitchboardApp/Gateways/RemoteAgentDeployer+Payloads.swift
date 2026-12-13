@@ -2,6 +2,7 @@ import Foundation
 import ModelSwitchboardCore
 
 extension RemoteAgentDeployer {
+    /// Core first: discovery and the agent import it.
     func agentModulePayloads() throws -> [(String, String, Data)] {
         [
             ("push agent core", "agent_core.py", try Data(contentsOf: coreSourceURL)),
@@ -10,6 +11,7 @@ extension RemoteAgentDeployer {
         ]
     }
 
+    /// Stage at `<file>.new`, then `mv -f`, so a concurrent agent cannot exec a half-written module.
     func remoteReplaceCommand(_ file: String) -> String {
         "mkdir -p ~/\(Self.remoteRoot) && cat > ~/\(Self.remoteRoot)/\(file).new && mv -f ~/\(Self.remoteRoot)/\(file).new ~/\(Self.remoteRoot)/\(file)"
     }

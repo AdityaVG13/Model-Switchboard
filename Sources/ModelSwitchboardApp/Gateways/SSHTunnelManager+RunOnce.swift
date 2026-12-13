@@ -1,16 +1,11 @@
 import Foundation
 
 extension SSHTunnelManager {
-    /// Runs one ssh process to termination. Returns the user-facing failure text.
     func runTunnelOnce() async -> String {
         await reallocateLocalPortIfTaken()
         stderrTail = []
         let process = makeTunnelProcess()
-        let terminated = AsyncStream<Void>.makeStream()
-        process.terminationHandler = { _ in
-            terminated.continuation.yield()
-            terminated.continuation.finish()
-        }
+        let terminated = SSHInvocation.makeExitStream(process)
         attachStderr(process)
         do {
             try process.run()
@@ -25,11 +20,11 @@ extension SSHTunnelManager {
             let establishedAt = Date()
             await transition(to: .established)
             await restoreForwardsAfterReconnect()
-            await awaitTermination(terminated.stream)
+            await SSHInvocation.waitForExit(terminated)
             noteUnstableUptime(establishedAt: establishedAt)
         } else {
             terminateProcess()
-            await awaitTermination(terminated.stream)
+            await SSHInvocation.waitForExit(terminated)
         }
         finishTunnelProcess()
         return await failureAfterTunnelExit()

@@ -1,10 +1,9 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension GatewayHub {
     func waitForForceUpdateTunnel(id: String) async {
-        // Wait briefly for the replacement tunnel; refresh starts on .established.
-        for _ in 0..<40 {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
             if Task.isCancelled { return }
             guard let live = runtime(id: id) else { return }
             if live.tunnelState.isEstablished || live.tunnelState.isFailed { break }

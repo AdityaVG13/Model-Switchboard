@@ -5,12 +5,7 @@ extension SSHTunnelManager {
 
     nonisolated func tunnelArguments() -> [String] {
         SSHInvocation.arguments(
-            to: SSHInvocation.Target(
-                destination: configuration.destination,
-                sshPort: configuration.sshPort,
-                identityFile: configuration.identityFile,
-                identityAgent: configuration.identityAgent
-            ),
+            to: configuration,
             prefix: [
                 "-N",
                 "-o", "ExitOnForwardFailure=yes",

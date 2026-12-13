@@ -32,13 +32,13 @@ extension BenchmarkService {
   func markdown(payload: [String: Any], reports: [[String: Any]]) -> String {
     var lines = [
       "# Model Switchboard Benchmark", "", "Generated: \(payload["generated_at"] ?? "")", "",
-      "| Profile | Runtime | TTFT ms | Decode tok/s |", "|---|---|---:|---:|",
+      "| Profile | Runtime | Response ms | Output tok/s |", "|---|---|---:|---:|",
     ]
     for report in reports {
       let averages = report["averages"] as? [String: Any] ?? [:]
-      lines.append(
-        "| \(report["profile"] ?? "") | \(report["runtime"] ?? "") | \(averages["ttft_ms"] ?? "-") | \(averages["decode_tokens_per_sec"] ?? "-") |"
-      )
+      let responseMS = (averages["total_ms"] as? Double).map { String($0) } ?? "-"
+      let outputRate = (averages["decode_tokens_per_sec"] as? Double).map { String($0) } ?? "-"
+      lines.append("| \(report["profile"] ?? "") | \(report["runtime"] ?? "") | \(responseMS) | \(outputRate) |")
     }
     return lines.joined(separator: "\n") + "\n"
   }

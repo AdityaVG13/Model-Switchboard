@@ -4,8 +4,14 @@ import ModelSwitchboardCore
 extension ProfileListRowView {
     var subtitle: String {
         var parts = [
-            profile.runtimeLabel ?? profile.runtime,
-            DisplayPrivacy.hostPort(profile.host, port: profile.port, hidden: hideHostInfo),
+            ProfileHeroStatusCopy.endpointSubtitle(
+                runtimeLabel: profile.runtimeLabel ?? profile.runtime,
+                url: nil,
+                host: profile.host,
+                port: profile.port,
+                remote: showReachability,
+                hidden: hideHostInfo
+            ),
         ]
         appendStatusParts(to: &parts)
         appendThroughputParts(to: &parts)

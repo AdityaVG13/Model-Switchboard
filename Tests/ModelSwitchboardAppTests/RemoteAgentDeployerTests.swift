@@ -9,17 +9,21 @@ private struct FakeSSHFixture {
 
     /// A stand-in ssh that records each invocation's arguments and stdin, and
     /// answers the installer step with a pairing code like the real one.
-    init(exitCode: Int32 = 0, stderr: String = "") throws {
+    ///
+    /// `readStdin: false` exits without consuming stdin so a payload larger
+    /// than the pipe buffer blocks in write(2).
+    init(exitCode: Int32 = 0, stderr: String = "", readStdin: Bool = true) throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("msw-deployer-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         executable = directory.appendingPathComponent("fake-ssh")
+        let consumeStdin = readStdin ? "cat > \"$dir/stdin-$n\"" : ": # do not read stdin"
         let script = """
         #!/bin/bash
         dir="\(directory.path)"
         n=$(ls "$dir" | grep -c '^args-' || true)
         printf '%s\\n' "$@" > "$dir/args-$n"
-        cat > "$dir/stdin-$n"
+        \(consumeStdin)
         \(stderr.isEmpty ? "" : "echo \"\(stderr)\" >&2")
         if [ "\(exitCode)" != "0" ]; then exit \(exitCode); fi
         if printf '%s' "$*" | grep -q 'bash -s'; then
@@ -127,6 +131,29 @@ func makeSources() throws -> (
 
     let installArguments = try fixture.recordedArguments(3)
     #expect(installArguments.contains("bash -s -- --port 8877 --tailscale"))
+    #expect(!installArguments.contains("--upgrade"))
+}
+
+/// Update re-runs the installer with --upgrade so the host keeps the bind
+/// mode, port and token it already runs with; the bind flags only matter if
+/// nothing is installed yet.
+@Test func updateDeployAsksTheInstallerToUpgradeInPlace() async throws {
+    let fixture = try FakeSSHFixture()
+    defer { fixture.cleanup() }
+    let sources = try makeSources()
+    defer { try? FileManager.default.removeItem(at: sources.base) }
+    let deployer = RemoteAgentDeployer(
+        executableURL: fixture.executable,
+        agentSourceURL: sources.agent,
+        coreSourceURL: sources.core,
+        discoverySourceURL: sources.discovery,
+        installerURL: sources.installer
+    )
+    let config = GatewayConfig.ssh(name: "Spark", sshUser: "gpuadmin", sshHost: "spark.local")
+
+    _ = try await deployer.deploy(to: try #require(config.ssh), useTailscale: true, upgrade: true)
+
+    #expect(try fixture.recordedArguments(3).contains("bash -s -- --port 8877 --tailscale --upgrade"))
 }
 
 @Test func deployFailureClassifiesStderr() async throws {
@@ -157,10 +184,45 @@ func makeSources() throws -> (
     }
 }
 
+/// Payload exceeds Darwin's ~64KB pipe buffer so write(2) is still blocked
+/// when the child exits without reading stdin.
+@Test func deploySurvivesRemoteSSHDyingBeforeStdinRead() async throws {
+    let fixture = try FakeSSHFixture(
+        exitCode: 255,
+        stderr: "ssh: connect to host spark.local port 22: Connection refused",
+        readStdin: false
+    )
+    defer { fixture.cleanup() }
+    let sources = try makeSources()
+    defer { try? FileManager.default.removeItem(at: sources.base) }
+    let oversized = String(repeating: "A", count: 128 * 1024)
+    try oversized.write(to: sources.core, atomically: true, encoding: .utf8)
+
+    let deployer = RemoteAgentDeployer(
+        executableURL: fixture.executable,
+        agentSourceURL: sources.agent,
+        coreSourceURL: sources.core,
+        discoverySourceURL: sources.discovery,
+        installerURL: sources.installer
+    )
+    let config = GatewayConfig.ssh(name: "Spark", sshUser: "gpuadmin", sshHost: "spark.local")
+
+    do {
+        _ = try await deployer.deploy(to: try #require(config.ssh))
+        Issue.record("expected deploy to fail")
+    } catch let error as RemoteAgentDeployer.DeployError {
+        guard case .sshFailed(let step, let message) = error else {
+            Issue.record("unexpected error \(error)")
+            return
+        }
+        #expect(step == "push agent core")
+        #expect(message.contains("sshd is running"))
+    }
+}
+
 @Test func deployExtractsTailscaleAuthToken() async throws {
     let fixture = try FakeSSHFixture()
     defer { fixture.cleanup() }
-    // Override fake-ssh to emit AUTH_TOKEN= on the installer step.
     let script = """
     #!/bin/bash
     dir="\(fixture.directory.path)"

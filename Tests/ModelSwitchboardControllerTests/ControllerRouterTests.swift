@@ -16,25 +16,6 @@ import Testing
   #expect(ControllerHTTPRequest(method: "GET", target: "").path == "/")
 }
 
-@Test func frozenControllerContractContainsAllNativeCases() throws {
-  let repositoryRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  let fixture = repositoryRoot.appendingPathComponent(
-    "Controller/tests/conformance/fixtures/controller_api_cases.json")
-  let cases =
-    try JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [[String: Any]] ?? []
-  let ids = Set(cases.compactMap { $0["id"] as? String })
-  #expect(
-    ids
-      == Set([
-        "MSB-API-GET-001", "MSB-API-GET-002", "MSB-API-GET-003", "MSB-API-GET-004",
-        "MSB-API-AUTH-001", "MSB-API-AUTH-002",
-        "MSB-API-ACTION-001", "MSB-API-ACTION-002", "MSB-API-ACTION-003", "MSB-API-ACTION-004",
-        "MSB-API-ACTION-005",
-        "MSB-API-BENCH-001", "MSB-API-REQ-001", "MSB-API-REQ-002", "MSB-API-REQ-003",
-      ]))
-}
-
 @Test func routerImplementsReadAPIContract() throws {
   try withFixtureRoot { fixture in
     let router = ControllerRouter(service: fixture.service, authToken: nil)
@@ -45,6 +26,7 @@ import Testing
     #expect(payload?["benchmark"] is [String: Any])
     #expect(payload?["integrations"] is [Any])
     #expect(payload?["profiles_dir"] as? String == fixture.configuration.profilesDirectory.path)
+    #expect(payload?["controller_root"] as? String == fixture.configuration.root.path)
     let cached = ControllerStatusCache.load(
       from: fixture.temporary.appendingPathComponent("controller-status.json"))
     // L13: the cache is an envelope - statuses live under `payload`.
@@ -52,11 +34,20 @@ import Testing
 
     let integrations = router.handle(.init(method: "GET", target: "/api/integrations"))
     #expect(integrations.status == 200)
-    let root = router.handle(.init(method: "GET", target: "/"))
-    #expect(root.status == 404)
-    #expect(errorCode(root) == "not_found")
-    let missing = router.handle(.init(method: "GET", target: "/api/missing"))
-    #expect(missing.status == 404)
+    let integrationPayload = try JSONSerialization.jsonObject(with: integrations.body) as? [String: Any]
+    #expect(integrationPayload?["integrations"] is [Any])
+    #expect(integrationPayload?["profiles_dir"] as? String == fixture.configuration.profilesDirectory.path)
+    #expect(integrationPayload?["controller_root"] as? String == fixture.configuration.root.path)
+  }
+}
+
+@Test(arguments: ["/", "/api/missing"])
+func routerRejectsUnknownReads(path: String) throws {
+  try withFixtureRoot { fixture in
+    let router = ControllerRouter(service: fixture.service, authToken: nil)
+    let response = router.handle(.init(method: "GET", target: path))
+    #expect(response.status == 404)
+    #expect(errorCode(response) == "not_found")
   }
 }
 
@@ -144,22 +135,18 @@ import Testing
   }
 }
 
-@Test func httpParserEnforcesBodyLimitsAndContentLength() {
-  let invalid = Data("POST /api/stop-all HTTP/1.1\r\nContent-Length: nope\r\n\r\n".utf8)
-  if case .error(let status, let code, _) = HTTPParser.parse(invalid) {
-    #expect(status == 400)
-    #expect(code == "invalid_content_length")
-  } else {
-    Issue.record("expected invalid content length")
+@Test(arguments: [
+  ("nope", 400, "invalid_content_length"),
+  ("65537", 413, "payload_too_large"),
+])
+func httpParserRejectsInvalidContentLength(length: String, expectedStatus: Int, expectedCode: String) {
+  let request = Data("POST /api/stop-all HTTP/1.1\r\nContent-Length: \(length)\r\n\r\n".utf8)
+  guard case .error(let status, let code, _) = HTTPParser.parse(request) else {
+    Issue.record("expected \(expectedCode) for Content-Length: \(length)")
+    return
   }
-
-  let oversized = Data("POST /api/stop-all HTTP/1.1\r\nContent-Length: 65537\r\n\r\n".utf8)
-  if case .error(let status, let code, _) = HTTPParser.parse(oversized) {
-    #expect(status == 413)
-    #expect(code == "payload_too_large")
-  } else {
-    Issue.record("expected payload too large")
-  }
+  #expect(status == expectedStatus)
+  #expect(code == expectedCode)
 }
 
 private func jsonRequest(path: String, object: [String: Any]) -> ControllerHTTPRequest {

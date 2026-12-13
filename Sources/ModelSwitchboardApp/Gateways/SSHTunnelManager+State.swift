@@ -17,9 +17,7 @@ extension SSHTunnelManager {
             if case .failed(let message) = self { message } else { nil }
         }
 
-        /// Why host-metrics polling must not hit the agent yet. `nil` once the
-        /// tunnel is up (the `.established` arm is kept so the switch stays
-        /// exhaustive if a caller drops the outer `!= .established` guard).
+        /// Why host-metrics polling must not hit the agent yet.
         var pollBlockedReason: String? {
             switch self {
             case .idle: return "SSH tunnel is off"

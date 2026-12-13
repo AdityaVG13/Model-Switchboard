@@ -33,6 +33,7 @@ final class SwitchboardStore {
     /// the recovering auto-refresh cadence so a post-reboot Tailscale or
     /// LaunchAgent delay does not sit on the idle 10-minute interval.
     var isRecoveringFromTransportFailure = false
+    @ObservationIgnored var remoteRefreshRetry: (delay: Duration, notBefore: ContinuousClock.Instant)?
     /// Coalesce overlapping refresh() calls into one follow-up instead of dropping them.
     var needsRefreshAgain = false
     var isRunningControllerDoctor = false

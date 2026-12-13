@@ -82,13 +82,7 @@ private func waitFor(
 @Test func tunnelArgumentsIncludeConfiguredOptions() {
     let manager = SSHTunnelManager(
         gatewayID: "gw-args",
-        configuration: .init(
-            destination: "gpuadmin@spark.local",
-            sshPort: 2222,
-            remotePort: 9101,
-            identityFile: "~/.ssh/spark_ed25519",
-            identityAgent: "/tmp/agent.sock"
-        )
+        configuration: .init(sshUser: "gpuadmin", sshHost: "spark.local", sshPort: 2222, remotePort: 9101, identityFile: "~/.ssh/spark_ed25519", identityAgent: "/tmp/agent.sock")
     )
     let arguments = manager.tunnelArguments()
     let joined = arguments.joined(separator: " ")
@@ -109,11 +103,11 @@ private func waitFor(
 @Test func controlSocketPathsAreUniquePerManagerInstance() {
     let first = SSHTunnelManager(
         gatewayID: "same-gateway-id",
-        configuration: .init(destination: "user@host")
+        configuration: .init(sshUser: "user", sshHost: "host")
     )
     let second = SSHTunnelManager(
         gatewayID: "same-gateway-id",
-        configuration: .init(destination: "user@host")
+        configuration: .init(sshUser: "user", sshHost: "host")
     )
     let firstArgs = first.tunnelArguments()
     let secondArgs = second.tunnelArguments()
@@ -138,7 +132,7 @@ private func waitFor(
     let recorder = StateRecorder()
     let manager = SSHTunnelManager(
         gatewayID: "gw-denied",
-        configuration: .init(destination: "gpuadmin@spark"),
+        configuration: .init(sshUser: "gpuadmin", sshHost: "spark"),
         executableURL: fakeSSH,
         onStateChange: { _, state in await recorder.record(state) }
     )
@@ -184,7 +178,7 @@ private func waitFor(
     let recorder = StateRecorder()
     let manager = SSHTunnelManager(
         gatewayID: "gw-up",
-        configuration: .init(destination: "gpuadmin@spark"),
+        configuration: .init(sshUser: "gpuadmin", sshHost: "spark"),
         executableURL: fakeSSH,
         onStateChange: { _, state in await recorder.record(state) }
     )

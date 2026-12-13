@@ -20,7 +20,7 @@ extension DoctorService {
         fileManager.isExecutableFile(atPath: NSString(string: $0).expandingTildeInPath)
       }
     if configured { return true }
-    return (try? ProcessRunner.run("/usr/bin/which", [executable], check: false).status) == 0
+    return ProcessRunner.which(executable, fileManager: fileManager) != nil
   }
 
   func remediation(for message: String) -> String {

@@ -14,7 +14,6 @@ extension SSHTunnelManager {
         return min(base * jitter, maximumBackoffSeconds)
     }
 
-    /// Maps raw ssh stderr to a short remediation the dashboard can show.
     static func classifyFailure(stderrLines: [String]) -> String {
         let stderr = stderrLines.joined(separator: "\n")
         let lowered = stderr.lowercased()

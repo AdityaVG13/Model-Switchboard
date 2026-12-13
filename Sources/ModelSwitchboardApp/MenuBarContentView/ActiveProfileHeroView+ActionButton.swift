@@ -1,23 +1,19 @@
 import SwiftUI
-import ModelSwitchboardCore
 
-extension ActiveProfileHeroView {
-    func actionButton(
-        _ title: String,
-        strong: Bool = false,
-        disabled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
+struct HeroActionButton: View {
+    let title: String
+    let theme: DashboardTheme
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11.5, weight: strong ? .semibold : .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
-                .background(
-                    strong ? theme.btnStrongBg : theme.btnBg,
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                )
-                .foregroundStyle(strong ? theme.btnStrongFg : theme.btnFg)
+                .background(theme.btnBg, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .foregroundStyle(theme.btnFg)
                 .contentShape(Rectangle())
         }
         .buttonStyle(QuietCraftPressStyle())

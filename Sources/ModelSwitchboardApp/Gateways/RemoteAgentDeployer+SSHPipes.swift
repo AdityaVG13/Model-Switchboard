@@ -27,6 +27,7 @@ extension RemoteAgentDeployer {
         }
     }
 
+    /// Process has already exited, so remaining bytes are in the kernel buffer.
     func collectPipe(_ pipe: Pipe, box: PipeBox) -> Data {
         pipe.fileHandleForReading.readabilityHandler = nil
         return box.value + pipe.fileHandleForReading.readDataToEndOfFile()

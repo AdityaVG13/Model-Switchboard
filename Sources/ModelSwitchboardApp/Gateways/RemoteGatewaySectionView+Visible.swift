@@ -11,7 +11,8 @@ extension RemoteGatewaySectionView {
                 status,
                 filterID: filter,
                 isDisplayedRunning: MenuBarContentView.isDisplayedRunning(status, in: store),
-                isBusy: store.isBusy(profile: status.profile)
+                isBusy: store.isBusy(profile: status.profile),
+                aliases: filterAliases
             )
         }
     }

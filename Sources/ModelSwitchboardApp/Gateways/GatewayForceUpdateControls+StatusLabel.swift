@@ -1,5 +1,4 @@
 import SwiftUI
-import ModelSwitchboardCore
 
 extension GatewayForceUpdateControls {
     var statusLabel: some View {

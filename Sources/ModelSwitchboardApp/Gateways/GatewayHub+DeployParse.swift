@@ -1,5 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension GatewayHub {
     /// Accept `user@host` or a bare ssh-config alias.

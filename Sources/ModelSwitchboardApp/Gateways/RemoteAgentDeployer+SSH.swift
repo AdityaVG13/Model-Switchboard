@@ -1,6 +1,5 @@
 import Foundation
 import ModelSwitchboardCore
-import OSLog
 
 extension RemoteAgentDeployer {
     /// Runs one ssh invocation without blocking the cooperative pool.
@@ -28,14 +27,18 @@ extension RemoteAgentDeployer {
             stderrPipe: stderrPipe
         )
 
-        let exited = makeSSHExitStream(process)
-        try launchSSH(process, step: step)
-
-        // Watchdog BEFORE the stdin write: the write itself can block forever
-        // on a full pipe when the remote never reads (re-auth banner).
+        let exited = SSHInvocation.makeExitStream(process)
+        do {
+            try process.run()
+        } catch {
+            throw DeployError.sshFailed(
+                step: step,
+                message: "could not run ssh: \(error.localizedDescription)"
+            )
+        }
         armAndWriteSSHStdin(process, stdinPipe: stdinPipe, stdin: stdin, errorBox: stdinErrorBox)
 
-        await waitForSSHExit(exited)
+        await SSHInvocation.waitForExit(exited)
         return try await finishSSH(
             process: process,
             step: step,

@@ -3,7 +3,6 @@ import Observation
 import SwiftUI
 import ModelSwitchboardCore
 
-/// One gateway's live state: its store, and for SSH gateways the tunnel.
 @MainActor
 @Observable
 final class GatewayRuntime: Identifiable {
@@ -14,7 +13,6 @@ final class GatewayRuntime: Identifiable {
     var tunnelState: SSHTunnelManager.State = .idle
     /// Remote model port → local loopback port currently forwarded over SSH.
     var forwardedPorts: [Int: Int] = [:]
-    /// Side-panel force-update progress (agent push + reconnect + hard refresh).
     var forceUpdatePhase: GatewayForceUpdatePhase = .idle
     @ObservationIgnored var forwardSyncTask: Task<Void, Never>?
     @ObservationIgnored var forceUpdateTask: Task<Void, Never>?

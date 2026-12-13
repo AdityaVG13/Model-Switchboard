@@ -370,12 +370,26 @@ install_app_bundle() {
   fi
   xattr -dr com.apple.quarantine "$DIST_APP" >/dev/null 2>&1 || true
   xattr -dr com.apple.quarantine "$INSTALL_APP" >/dev/null 2>&1 || true
-  codesign --force --deep --sign - "$DIST_APP" >/dev/null 2>&1 || true
-  codesign --force --deep --sign - "$INSTALL_APP" >/dev/null 2>&1 || true
+  # shellcheck source=Scripts/codesign-local.sh
+  . "$ROOT_DIR/Scripts/codesign-local.sh"
+  sign_local_app "$DIST_APP"
+  sign_local_app "$INSTALL_APP"
   "$ROOT_DIR/Scripts/verify-privacy.sh" "$INSTALL_APP" >/dev/null
   hide_app_extension "$DIST_APP"
   hide_app_extension "$INSTALL_APP"
   register_app
+  restart_controller_agent
+}
+
+# launchd runs the registered controller agent with argv[0] = the bare binary
+# name, so the bundle-path pkill above never matches it and the KeepAlive job
+# would keep serving the previous build. Restart it onto the new binary.
+restart_controller_agent() {
+  local target
+  target="gui/$(id -u)/io.modelswitchboard.controller"
+  if launchctl print "$target" >/dev/null 2>&1; then
+    launchctl kickstart -k "$target" >/dev/null 2>&1 || true
+  fi
 }
 
 hide_app_extension() {

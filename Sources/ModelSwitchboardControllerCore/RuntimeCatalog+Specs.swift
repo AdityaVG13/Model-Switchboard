@@ -44,7 +44,7 @@ extension RuntimeCatalog {
         ("lm-studio", "LM Studio", ["external", "openai-compatible", "desktop"], "external"),
         ("jan", "Jan", ["external", "openai-compatible", "desktop"], "external"),
         ("external", "OpenAI-compatible endpoint", ["external", "openai-compatible"], "external"),
-        ("command", "Custom command", ["managed", "custom", "openai-compatible"], "command"),
+        ("command", "Custom", ["managed", "custom", "openai-compatible"], "command"),
         ("unknown", "Unknown", ["discovered", "external"], "external"),
     ]
 

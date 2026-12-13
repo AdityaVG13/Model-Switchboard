@@ -1,5 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension SSHInvocation {
     static func launchctlGetenv(_ key: String) -> String? {
@@ -14,6 +13,7 @@ extension SSHInvocation {
         } catch {
             return nil
         }
+        SSHInvocation.armDeadline(process, timeout: 2)
         process.waitUntilExit()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         return String(data: data, encoding: .utf8)

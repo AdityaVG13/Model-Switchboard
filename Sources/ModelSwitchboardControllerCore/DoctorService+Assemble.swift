@@ -3,6 +3,12 @@ import Foundation
 import ModelSwitchboardCore
 
 extension DoctorService {
+  /// launchd domain target for the controller agent, e.g.
+  /// `gui/501/io.modelswitchboard.controller`.
+  static func launchAgentServiceTarget(uid: uid_t) -> String {
+    "gui/\(uid)/io.modelswitchboard.controller"
+  }
+
   func assembledReport(
     loaded: [String: ControllerProfile],
     diagnostics: [ProfileDiagnostic],
@@ -13,7 +19,7 @@ extension DoctorService {
       .appendingPathComponent("Library/LaunchAgents/io.modelswitchboard.controller.plist")
     let launchAgentRunning =
       (try? ProcessRunner.run(
-        "/bin/launchctl", ["print", "gui/\\(getuid())/io.modelswitchboard.controller"], check: false
+        "/bin/launchctl", ["print", Self.launchAgentServiceTarget(uid: getuid())], check: false
       ).status) == 0
     return DoctorReport(
       controller: ControllerHeartbeat(
@@ -24,7 +30,10 @@ extension DoctorService {
       ),
       launchAgent: LaunchAgentStatus(
         plistPath: plist.path,
-        installed: fileManager.fileExists(atPath: plist.path),
+        // The app registers the agent from its own bundle via SMAppService,
+        // so the legacy ~/Library/LaunchAgents plist is absent on current
+        // installs; a loaded job is installed by definition.
+        installed: launchAgentRunning || fileManager.fileExists(atPath: plist.path),
         running: launchAgentRunning
       ),
       integrations: integrations,

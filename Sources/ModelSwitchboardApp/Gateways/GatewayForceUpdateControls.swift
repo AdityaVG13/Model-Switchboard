@@ -1,5 +1,4 @@
 import SwiftUI
-import ModelSwitchboardCore
 
 /// Status chip plus a separate Update button so DIRECT/SSH is not the action.
 struct GatewayForceUpdateControls: View {

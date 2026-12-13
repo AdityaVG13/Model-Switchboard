@@ -97,12 +97,16 @@ from agent_core import (
     urlopen_no_redirect,
 )
 from discovery import (  # noqa: E402
+    DISCOVERY_PROBE_BUDGET,
+    DISCOVERY_PROBE_TIMEOUT,
     PORT_CLAIM_DIR_RE,
     PORT_CLAIM_MARKERS,
+    PortClaimScanner,
     clear_listening_tcp_cache,
     command_looks_like_model_server,
     configured_scan_roots,
     discover_live_model_endpoints,
+    infer_runtime,
     list_listening_tcp,
     profile_from_claim,
     roots_hinted_by_commands,
@@ -110,7 +114,7 @@ from discovery import (  # noqa: E402
     status_dict_from_discovery,
 )
 
-AGENT_VERSION = "2.0.0"
+AGENT_VERSION = "2.2.0"
 
 MINIMUM_TOKEN_BYTES = 16
 
@@ -346,13 +350,9 @@ class ProfileRepository:
         except OSError:
             return self.directory
 
-    def _merge_nested_claims(self, profiles: dict[str, Profile]) -> None:
+    def _merge_nested_claims(self, profiles: dict[str, Profile], scanner: PortClaimScanner) -> None:
         directory = self._resolved_profile_directory()
-        for claim in scan_port_claim_directories(
-            roots=[self.directory],
-            agent_root=None,
-            listeners=[],
-        ):
+        for claim in scanner.scan(roots=[self.directory], listeners=[]):
             if not self._claim_path_under_directory(claim, directory):
                 continue
             profile = self._profile_from_nested_claim(claim)
@@ -360,11 +360,11 @@ class ProfileRepository:
                 continue
             profiles.setdefault(profile.name, profile)
 
-    def load(self) -> dict[str, Profile]:
+    def load(self, *, scanner: PortClaimScanner | None = None) -> dict[str, Profile]:
         if not path_is_dir(self.directory):
             return {}
         profiles = self._load_profile_files()
-        self._merge_nested_claims(profiles)
+        self._merge_nested_claims(profiles, scanner if scanner is not None else PortClaimScanner())
         return profiles
 
     def profile(self, name: str) -> Profile:
@@ -666,11 +666,11 @@ def _benchmark_success_row(
     completion_tokens: int,
     prompt_tokens: int,
 ) -> dict[str, Any]:
-    ttft_ms = elapsed_s * 1000.0  # non-stream: whole response latency as TTFT proxy
     return {
         "benchmark": prompt.get("benchmark"),
         "category": prompt.get("category"),
-        "ttft_ms": round(ttft_ms * 10) / 10,
+        "ttft_ms": None,
+        "total_ms": _round_tenths(elapsed_s * 1000.0),
         "decode_tokens_per_sec": round((completion_tokens / elapsed_s) * 10) / 10,
         "e2e_tokens_per_sec": round(((prompt_tokens + completion_tokens) / elapsed_s) * 10) / 10,
         "completion_tokens": completion_tokens,
@@ -682,7 +682,7 @@ def _benchmark_markdown_row(report: dict[str, Any]) -> str:
     averages = report.get("averages") or {}
     return (
         f"| {report.get('profile')} | {report.get('runtime')} | "
-        f"{averages.get('ttft_ms') or '-'} | {averages.get('decode_tokens_per_sec') or '-'} |"
+        f"{averages.get('total_ms') or '-'} | {averages.get('decode_tokens_per_sec') or '-'} |"
     )
 
 
@@ -692,7 +692,7 @@ def _benchmark_markdown_table(generated_at: str, reports: list[dict[str, Any]]) 
         "",
         f"Generated: {generated_at}",
         "",
-        "| Profile | Runtime | TTFT ms | Decode tok/s |",
+        "| Profile | Runtime | Response ms | Output tok/s |",
         "|---|---|---:|---:|",
     ]
     for report in reports:
@@ -1008,12 +1008,6 @@ def _env_assignment_key(raw_line: str) -> str | None:
     return parsed[0] if parsed else None
 
 
-def _live_non_placeholder_model(request: Any) -> Any:
-    if request and not str(request).startswith("port-"):
-        return request
-    return None
-
-
 def _int_or_word_count(value: Any, text: Any) -> int:
     if isinstance(value, int):
         return value
@@ -1279,32 +1273,6 @@ def _items_by_digit_port(items: list[dict[str, Any]]) -> dict[int, dict[str, Any
     }
 
 
-def _benchmark_loaded_names(
-    loaded: dict[str, Any],
-    profiles: list[str] | None,
-) -> list[str]:
-    if not profiles:
-        return sorted(loaded.keys())
-    names = _names_present_in(loaded, profiles)
-    if names:
-        return names
-    missing = _first_name_absent_from(loaded, profiles)
-    if missing:
-        raise ProfileNotFoundError(missing)
-    return names
-
-
-def _names_present_in(loaded: dict[str, Any], profiles: list[str]) -> list[str]:
-    return [name for name in profiles if name in loaded]
-
-
-def _first_name_absent_from(loaded: dict[str, Any], profiles: list[str]) -> str | None:
-    for name in profiles:
-        if name not in loaded:
-            return name
-    return None
-
-
 def _openai_model_ids(body: bytes) -> list[str] | None:
     try:
         parsed_body = json.loads(body)
@@ -1541,36 +1509,20 @@ class AgentService:
         ``discovered-N`` is a status-only alias for unmanaged listeners. Mapping
         it onto a port-N claim would let API/CLI start a hidden row.
         """
-        loaded = self.profiles.load()
+        scanner = PortClaimScanner()
+        loaded = self.profiles.load(scanner=scanner)
         if name in loaded:
             return loaded[name]
-        if name.startswith("discovered-"):
-            raise ProfileNotFoundError(name)
-        resolved = self._resolve_port_named_profile(name)
-        if resolved is not None:
-            return resolved
-        raise ProfileNotFoundError(name)
-
-    def _profile_for_named_port(
-        self,
-        name: str,
-        port: int,
-        listeners: list[dict[str, Any]],
-    ) -> Profile | None:
-        claims = scan_port_claim_directories(
-            agent_root=self.configuration.root,
-            listeners=listeners,
-        )
-        return self._claim_profile_for_port(claims, port) or self._discovered_profile_for_port(
-            name, port, listeners
-        )
-
-    def _resolve_port_named_profile(self, name: str) -> Profile | None:
         port = self._port_from_profile_name(name)
-        if port is None:
-            return None
-        listeners = list_listening_tcp()
-        return self._profile_for_named_port(name, port, listeners)
+        if port is not None:
+            listeners = list_listening_tcp()
+            claims = self._scan_claims(loaded, listeners, scanner)
+            resolved = self._claim_profile_for_port(claims, port) or self._discovered_profile_for_port(
+                name, port, listeners
+            )
+            if resolved is not None:
+                return resolved
+        raise ProfileNotFoundError(name)
 
     # -- status ------------------------------------------------------------
 
@@ -1592,113 +1544,40 @@ class AgentService:
 
     def status_payload(self, selected: list[str] | None = None) -> dict[str, Any]:
         """Assemble controller status JSON (profiles + optional full discovery)."""
-        loaded = self.profiles.load()
+        scanner = PortClaimScanner()
+        loaded = self.profiles.load(scanner=scanner)
         conflicts = self.profiles.conflicts(loaded)
         names = self._selected_status_names(loaded, selected)
         # One inventory for profile port attribution (no N× socket/lsof) and,
         # when listing everything, claim scan + live discovery.
         listeners = list_listening_tcp()
-        statuses, profile_ports = self._status_rows_for_names(
-            names, loaded, conflicts, listeners
-        )
+        statuses = [self._status_row_for_name(name, loaded, conflicts, listeners) for name in names]
         if selected is None:
-            self._append_discovered_statuses(statuses, loaded, profile_ports, listeners)
+            self._append_discovered_statuses(statuses, loaded, listeners, scanner)
         # Ready N/M is derived by Swift (ProfileRuntimeCounts) from board-visible
         # statuses - the single owner. The wire no longer carries counts.
         return self._status_payload_fields(statuses, self.benchmark_status())
 
-    def _append_status_row_port(
-        self,
-        name: str,
-        loaded: dict[str, Any],
-        conflicts: dict[str, Any],
-        listeners: list[dict[str, Any]],
-        statuses: list[dict[str, Any]],
-        profile_ports: set[int],
-    ) -> None:
-        row, port = self._status_row_for_name(name, loaded, conflicts, listeners)
-        statuses.append(row)
-        if port is not None:
-            profile_ports.add(port)
-
-    def _status_rows_for_names(
-        self,
-        names: list[str],
-        loaded: dict[str, Any],
-        conflicts: dict[str, Any],
-        listeners: list[dict[str, Any]],
-    ) -> tuple[list[dict[str, Any]], set[int]]:
-        statuses: list[dict[str, Any]] = []
-        profile_ports: set[int] = set()
-        for name in names:
-            self._append_status_row_port(
-                name, loaded, conflicts, listeners, statuses, profile_ports
-            )
-        return statuses, profile_ports
-
-    def _endpoint_port_or_none(self, profile: Profile) -> int | None:
-        try:
-            return int(profile.endpoint_port)
-        except (TypeError, ValueError):
-            return None
-
     def _status_row_for_name(
         self,
         name: str,
-        loaded: dict[str, Any],
+        loaded: dict[str, Profile],
         conflicts: dict[str, Any],
         listeners: list[dict[str, Any]],
-    ) -> tuple[dict[str, Any], int | None]:
+    ) -> dict[str, Any]:
         profile = loaded.get(name)
         if profile is None:
             raise ProfileNotFoundError(name)
-        row = self.status(
-            profile,
-            allow_port_fallback=name not in conflicts,
-            listeners=listeners,
-        )
-        return row, self._endpoint_port_or_none(profile)
+        return self.status(profile, allow_port_fallback=name not in conflicts, listeners=listeners)
 
-    def _overlay_live_claim(self, claim: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
-        merged = dict(claim)
-        merged.update(self._live_claim_overlay(claim, live))
-        return merged
-
-    def _merge_claim_with_live(self, claim: dict[str, Any], live: dict[str, Any] | None) -> dict[str, Any]:
-        if not live:
-            return self._empty_claim_status(claim, int(claim["port"]))
-        return self._overlay_live_claim(claim, live)
-
-    def _live_claim_overlay(self, claim: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "pid": live.get("pid"),
-            "command": live.get("command"),
-            "ready": live.get("ready"),
-            "server_ids": live.get("server_ids"),
-            "base_url": live.get("base_url"),
-            "runtime": first_known(live.get("runtime"), claim.get("runtime_hint")),
-            "request_model": self._live_request_model(claim, live),
-            "display_name": claim.get("display_name") or live.get("display_name"),
-        }
-
-    def _empty_claim_status(self, claim: dict[str, Any], port: int) -> dict[str, Any]:
-        merged = dict(claim)
-        merged["ready"] = False
-        merged["request_model"] = claim.get("model_hint") or f"port-{port}"
-        merged["runtime"] = first_known(claim.get("runtime_hint"))
-        return merged
-
-    def _live_request_model(self, claim: dict[str, Any], live: dict[str, Any]) -> Any:
-        request = live.get("request_model")
-        return _live_non_placeholder_model(request) or claim.get("model_hint") or request
-
-    def _scan_status_claims(
+    def _scan_claims(
         self,
         loaded: dict[str, Any],
         listeners: list[dict[str, Any]],
+        scanner: PortClaimScanner,
     ) -> list[dict[str, Any]]:
         start_cmds = [profile.get("START_COMMAND") for profile in loaded.values()]
-        return scan_port_claim_directories(
+        return scanner.scan(
             roots=roots_hinted_by_commands(start_cmds) or None,
             agent_root=self.configuration.root,
             listeners=listeners,
@@ -1708,46 +1587,59 @@ class AgentService:
         self,
         statuses: list[dict[str, Any]],
         loaded: dict[str, Any],
-        profile_ports: set[int],
         listeners: list[dict[str, Any]],
+        scanner: PortClaimScanner,
     ) -> None:
-        claims = self._scan_status_claims(loaded, listeners)
-        claim_ports = {int(item["port"]) for item in claims}
-        listening = discover_live_model_endpoints(
-            profile_ports=profile_ports,
-            claim_ports=claim_ports,
-            listeners=listeners,
-        )
         covered_ports = _digit_ports(statuses)
-        listening_by_port = _items_by_digit_port(listening)
-        self._append_uncovered_claims(
-            statuses, claims, covered_ports, listening_by_port, listeners
-        )
-        self._append_uncovered_listeners(
-            statuses, listening, covered_ports, listeners
-        )
+        claims = self._scan_claims(loaded, listeners, scanner)
+        probes_left = self._append_uncovered_claims(statuses, claims, covered_ports, listeners)
+        unclaimed = [item for item in listeners if int(item["port"]) not in covered_ports]
+        listening = discover_live_model_endpoints(listeners=unclaimed, probe_budget=probes_left)
+        self._append_uncovered_listeners(statuses, listening, covered_ports, listeners)
 
     def _append_uncovered_claims(
         self,
         statuses: list[dict[str, Any]],
         claims: list[dict[str, Any]],
         covered_ports: set[int],
-        listening_by_port: dict[int, dict[str, Any]],
         listeners: list[dict[str, Any]],
-    ) -> None:
+    ) -> int:
+        probes_left = DISCOVERY_PROBE_BUDGET
+        by_port = _items_by_digit_port(listeners)
         for claim in claims:
             port = int(claim["port"])
             if port in covered_ports:
                 continue
-            statuses.append(
-                status_dict_from_discovery(
-                    self._merge_claim_with_live(claim, listening_by_port.get(port)),
-                    source="claim",
-                    profile_name=f"port-{port}",
-                    listeners=listeners,
-                )
-            )
+            listener = by_port.get(port)
+            should_probe = listener is not None and probes_left > 0
+            statuses.append(self._claim_status(claim, listener or {}, should_probe, listeners))
+            probes_left -= int(should_probe)
             covered_ports.add(port)
+        return probes_left
+
+    def _claim_status(
+        self,
+        claim: dict[str, Any],
+        listener: dict[str, Any],
+        should_probe: bool,
+        listeners: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        profile = profile_from_claim(claim)
+        ready, ids = (
+            self._probe_health(profile, timeout=DISCOVERY_PROBE_TIMEOUT) if should_probe else (False, [])
+        )
+        item = {
+            **claim,
+            "pid": listener.get("pid"),
+            "command": listener.get("command"),
+            "runtime": infer_runtime(listener.get("command")),
+            "display_name": self._status_display_name(profile, ids),
+            "base_url": profile.base_url,
+            "request_model": profile.request_model,
+            "ready": ready,
+            "server_ids": ids,
+        }
+        return status_dict_from_discovery(item, source="claim", profile_name=profile.name, listeners=listeners)
 
     def _append_uncovered_listeners(
         self,
@@ -1774,8 +1666,9 @@ class AgentService:
         self,
         loaded: dict[str, Any],
         listeners: list[dict[str, Any]],
+        scanner: PortClaimScanner,
     ) -> tuple[list[dict[str, Any]], dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
-        claims = scan_port_claim_directories(
+        claims = scanner.scan(
             agent_root=self.configuration.root,
             listeners=listeners,
         )
@@ -1790,9 +1683,10 @@ class AgentService:
 
     def ports_payload(self) -> dict[str, Any]:
         """Ports-style inventory: every listener + model probe outcome."""
-        loaded = self.profiles.load()
+        scanner = PortClaimScanner()
+        loaded = self.profiles.load(scanner=scanner)
         listeners = list_listening_tcp()
-        claims, live_by_port, claims_by_port = self._ports_inventory_maps(loaded, listeners)
+        claims, live_by_port, claims_by_port = self._ports_inventory_maps(loaded, listeners, scanner)
         ports = self._ports_from_listeners(listeners, live_by_port, claims_by_port)
         self._append_silent_claims(ports, claims, listeners)
         ports.sort(key=lambda item: int(item["port"]))
@@ -1924,7 +1818,9 @@ class AgentService:
         return {
             "profile": report.get("profile"),
             "runtime": report.get("runtime"),
-            "ttft_ms": averages.get("ttft_ms"),
+            "ttft_ms": None,
+            # Older artifacts from this worker stored total time under ttft_ms.
+            "total_ms": averages.get("total_ms", averages.get("ttft_ms")),
             "decode_tokens_per_sec": averages.get("decode_tokens_per_sec"),
             "e2e_tokens_per_sec": averages.get("e2e_tokens_per_sec"),
             "rss_mb": report.get("rss_mb"),
@@ -1949,11 +1845,28 @@ class AgentService:
         if not self._benchmark_running and self._benchmark_pid_file().exists():
             self._benchmark_pid_file().unlink(missing_ok=True)
 
-    def _benchmark_target_names(self, profiles: list[str] | None) -> list[str]:
-        names = _benchmark_loaded_names(self.profiles.load(), profiles)
+    def _benchmark_targets(self, profiles: list[str] | None) -> list[Profile]:
+        scanner = PortClaimScanner()
+        loaded = self.profiles.load(scanner=scanner)
+        names = profiles or sorted(loaded)
         if not names:
             raise UsageError("no profiles available to benchmark")
-        return names
+        # Only an explicit selection can include claims outside profiles_dir.
+        # Never resolve a bare listener as a benchmark target.
+        missing_ports = {
+            port for name in names if name not in loaded
+            and (port := self._port_from_profile_name(name)) is not None and name == f"port-{port}"
+        }
+        if missing_ports:
+            claims = self._scan_claims(loaded, list_listening_tcp(), scanner)
+            for port in missing_ports:
+                profile = self._claim_profile_for_port(claims, port)
+                if profile is not None:
+                    loaded[profile.name] = profile
+        targets = [loaded[name] for name in names if name in loaded]
+        if not targets:
+            raise ProfileNotFoundError(names[0])
+        return targets
 
     def _begin_benchmark(self) -> None:
         with self._benchmark_lock:
@@ -1968,10 +1881,10 @@ class AgentService:
         allow_concurrent: bool,
         keep_running: bool,
     ) -> None:
-        names = self._benchmark_target_names(profiles)
+        targets = self._benchmark_targets(profiles)
         log_path = self._prepare_benchmark_log()
         self._launch_benchmark_thread(
-            names,
+            targets,
             suite=suite,
             allow_concurrent=allow_concurrent,
             keep_running=keep_running,
@@ -2018,7 +1931,7 @@ class AgentService:
 
     def _launch_benchmark_thread(
         self,
-        names: list[str],
+        targets: list[Profile],
         *,
         suite: str,
         allow_concurrent: bool,
@@ -2028,7 +1941,7 @@ class AgentService:
         def worker() -> None:
             try:
                 self._run_benchmark_worker(
-                    names,
+                    targets,
                     suite=suite,
                     allow_concurrent=allow_concurrent,
                     keep_running=keep_running,
@@ -2048,19 +1961,12 @@ class AgentService:
         except OSError:
             pass
 
-    def _wait_until_benchmark_ready(self, name: str, suite: str) -> dict[str, Any]:
-        return self._refresh_status_until_ready(
-            name, time.time() + (15 if suite == "quick" else 90)
-        )
-
-    def _current_profile_status(self, name: str) -> dict[str, Any]:
-        return self.status(self.resolve_profile(name))
-
-    def _refresh_status_until_ready(self, name: str, deadline: float) -> dict[str, Any]:
-        current = self._current_profile_status(name)
+    def _wait_until_benchmark_ready(self, profile: Profile, suite: str) -> dict[str, Any]:
+        deadline = time.time() + (15 if suite == "quick" else 90)
+        current = self.status(profile)
         while time.time() < deadline and not current.get("ready"):
             time.sleep(0.5)
-            current = self._current_profile_status(name)
+            current = self.status(profile)
         return current
 
     def _benchmark_metric_average(
@@ -2073,7 +1979,8 @@ class AgentService:
 
     def _benchmark_averages(self, successful: list[dict[str, Any]]) -> dict[str, float | None]:
         return {
-            "ttft_ms": self._benchmark_metric_average(successful, "ttft_ms"),
+            "ttft_ms": None,
+            "total_ms": self._benchmark_metric_average(successful, "total_ms"),
             "decode_tokens_per_sec": self._benchmark_metric_average(
                 successful, "decode_tokens_per_sec"
             ),
@@ -2090,6 +1997,7 @@ class AgentService:
             "vram_mb": None,
             "averages": {
                 "ttft_ms": None,
+                "total_ms": None,
                 "decode_tokens_per_sec": None,
                 "e2e_tokens_per_sec": None,
             },
@@ -2135,7 +2043,7 @@ class AgentService:
 
     def _run_benchmark_worker(
         self,
-        names: list[str],
+        targets: list[Profile],
         *,
         suite: str,
         allow_concurrent: bool,
@@ -2144,9 +2052,9 @@ class AgentService:
     ) -> None:
         prompts = self._benchmark_prompts(suite)
         reports: list[dict[str, Any]] = []
-        for name in names:
-            self._benchmark_named_profile(
-                name,
+        for profile in targets:
+            self._benchmark_profile(
+                profile,
                 suite=suite,
                 prompts=prompts,
                 reports=reports,
@@ -2154,12 +2062,12 @@ class AgentService:
                 keep_running=keep_running,
                 log_path=log_path,
             )
-        latest = self._write_benchmark_artifacts(names, suite, reports)
+        latest = self._write_benchmark_artifacts([profile.name for profile in targets], suite, reports)
         self._benchmark_log(log_path, f"wrote {latest}")
 
-    def _benchmark_named_profile(
+    def _benchmark_profile(
         self,
-        name: str,
+        profile: Profile,
         *,
         suite: str,
         prompts: list[Any],
@@ -2168,9 +2076,7 @@ class AgentService:
         keep_running: bool,
         log_path: Path,
     ) -> None:
-        profile = self._resolved_benchmark_profile(name, log_path)
-        if profile is None:
-            return
+        name = profile.name
         before = self.status(profile)
         try:
             self._try_benchmark_ready_profile(
@@ -2184,11 +2090,9 @@ class AgentService:
                 log_path=log_path,
             )
         finally:
-            self._stop_benchmark_if_guest(name, keep_running, bool(before.get("running")))
-
-    def _stop_benchmark_if_guest(self, name: str, keep_running: bool, was_running: bool) -> None:
-        if not keep_running and not was_running:
-            self._stop_benchmark_guest(name)
+            # A ready listener can serve requests even when we can't adopt a PID.
+            if not (keep_running or before.get("running") or before.get("ready")):
+                self._stop_benchmark_guest(name)
 
     def _try_benchmark_ready_profile(
         self,
@@ -2228,13 +2132,6 @@ class AgentService:
         self._benchmark_log(log_path, f"{name}: {error}")
         reports.append(self._empty_benchmark_report(name, profile.runtime, str(error)))
 
-    def _resolved_benchmark_profile(self, name: str, log_path: Path) -> Profile | None:
-        try:
-            return self.resolve_profile(name)
-        except AgentError as error:
-            self._benchmark_log(log_path, f"{name}: resolve failed: {error}")
-            return None
-
     def _benchmark_ready_report(
         self,
         name: str,
@@ -2264,11 +2161,11 @@ class AgentService:
         log_path: Path,
     ) -> dict[str, Any]:
         before = self._ensure_benchmark_ready(
-            name, suite=suite, before=before, allow_concurrent=allow_concurrent
+            profile, suite=suite, before=before, allow_concurrent=allow_concurrent
         )
         results = self._benchmark_prompt_results(profile, before, prompts)
         successful = [row for row in results if not row.get("error")]
-        current = self.status(self.resolve_profile(name))
+        current = self.status(profile)
         self._benchmark_log(log_path, f"{name}: ok rows={len(successful)}/{len(results)}")
         return self._benchmark_ready_report(name, profile, results, current)
 
@@ -2288,7 +2185,7 @@ class AgentService:
 
     def _ensure_benchmark_ready(
         self,
-        name: str,
+        profile: Profile,
         *,
         suite: str,
         before: dict[str, Any],
@@ -2297,10 +2194,10 @@ class AgentService:
         if before.get("ready"):
             return before
         if allow_concurrent:
-            self.start(name)
+            self.start(profile.name)
         else:
-            self.switch_profile(name)
-        return self._wait_until_benchmark_ready(name, suite)
+            self.switch_profile(profile.name)
+        return self._wait_until_benchmark_ready(profile, suite)
 
     @staticmethod
     def _benchmark_prompts(suite: str) -> list[dict[str, Any]]:
@@ -2336,7 +2233,7 @@ class AgentService:
         )
 
     def _benchmark_one(self, profile: Profile, prompt: dict[str, Any]) -> dict[str, Any]:
-        """POST /v1/chat/completions on the local endpoint and time TTFT/decode."""
+        """POST /v1/chat/completions and measure the complete response time."""
         request = _benchmark_chat_request(profile, prompt)
         started = time.perf_counter()
         try:
@@ -2997,26 +2894,26 @@ class AgentService:
             return False
         return self._remote_healthcheck_allowed() or is_loopback(parsed.hostname or "")
 
-    def _probe_health_body(self, profile: Profile) -> bytes | None:
-        if profile.healthcheck_mode == "disabled":
-            return None
+    def _probe_health(
+        self, profile: Profile, *, timeout: float = HEALTH_TIMEOUT_SECONDS
+    ) -> tuple[bool, list[str]]:
+        mode = profile.healthcheck_mode
+        if mode == "disabled":
+            return False, []
         url = profile.healthcheck_url
         if not self._healthcheck_url_allowed(url):
-            return None
-        return self._healthcheck_body(url)
-
-    def _probe_health(self, profile: Profile) -> tuple[bool, list[str]]:
-        body = self._probe_health_body(profile)
+            return False, []
+        body = self._healthcheck_body(url, timeout)
         if body is None:
             return False, []
-        if profile.healthcheck_mode == "http-200":
+        if mode == "http-200":
             return True, []
         return self._health_from_openai_models(profile, body)
 
-    def _healthcheck_body(self, url: str) -> bytes | None:
+    def _healthcheck_body(self, url: str, timeout: float) -> bytes | None:
         request = urllib.request.Request(url, headers={"Accept": "application/json"})
         try:
-            with urlopen_no_redirect(request, HEALTH_TIMEOUT_SECONDS) as response:
+            with urlopen_no_redirect(request, timeout) as response:
                 return response.read()
         except (urllib.error.URLError, OSError, ValueError):
             return None

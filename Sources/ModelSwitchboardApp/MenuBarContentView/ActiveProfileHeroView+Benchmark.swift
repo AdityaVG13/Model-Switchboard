@@ -3,9 +3,7 @@ import ModelSwitchboardCore
 
 extension ActiveProfileHeroView {
     var canBenchmark: Bool {
-        profile.ready
-            && store.canStartBenchmarkNow
-            && !store.isBenchmarkInFlight(for: profile.profile)
+        store.benchmarkAvailability(for: profile) == .available
     }
 
     var benchmarkHelp: String {
@@ -27,12 +25,11 @@ extension ActiveProfileHeroView {
     }
 
     func remoteBenchmarkHelp(gatewayName: String) -> String {
-        if !profile.ready {
-            return "Benchmark disabled: model on :\(profile.port) is not ready yet."
+        switch store.benchmarkAvailability(for: profile) {
+        case .notReady: return "Benchmark disabled: model on :\(profile.port) is not ready yet."
+        case .running: return "Benchmark already running on \(gatewayName)."
+        case .coolingDown: return "Benchmark cooling down on \(gatewayName)."
+        case .available: return "Run a quick benchmark on \(gatewayName) via the remote agent."
         }
-        if !store.canStartBenchmarkNow {
-            return "Benchmark cooling down or already running on \(gatewayName)."
-        }
-        return "Run a quick benchmark on \(gatewayName) via the remote agent (uses the model on that host)."
     }
 }

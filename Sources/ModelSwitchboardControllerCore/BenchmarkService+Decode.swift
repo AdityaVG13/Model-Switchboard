@@ -20,7 +20,7 @@ extension BenchmarkService {
     }
 
     func runCurl(prompt: PromptCase, endpoint: URL, requestData: Data) -> [String: Any] {
-        let start = Date()
+        let start = DispatchTime.now().uptimeNanoseconds
         let result: ProcessResult
         do {
             result = try ProcessRunner.run(
@@ -39,6 +39,7 @@ extension BenchmarkService {
                 "prompt_est_tokens": prompt.estimatedTokens, "error": String(describing: error),
             ]
         }
-        return decodeBenchmark(prompt: prompt, result: result, elapsedMS: Date().timeIntervalSince(start) * 1_000)
+        let elapsedMS = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+        return decodeBenchmark(prompt: prompt, result: result, elapsedMS: elapsedMS)
     }
 }

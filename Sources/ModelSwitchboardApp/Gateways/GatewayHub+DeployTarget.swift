@@ -2,11 +2,9 @@ import Foundation
 import ModelSwitchboardCore
 
 extension GatewayHub {
-    /// SSH target for pushing the bundled agent. SSH gateways deploy as-is;
-    /// for DIRECT gateways the explicit Deploy host (an ssh-config alias)
-    /// wins, then the URL hostname - which hangs forever on hosts that
-    /// require Tailscale SSH re-auth.
-    /// Returns `Connection.SSH` rather than minting a fake SSH-kind gateway.
+    /// SSH target for pushing the bundled agent. SSH gateways deploy as-is.
+    /// Direct: explicit Deploy host (ssh-config alias) wins, then the URL
+    /// hostname, which hangs forever on hosts that need Tailscale SSH re-auth.
     static func agentDeployTarget(for config: GatewayConfig) -> GatewayConfig.Connection.SSH? {
         switch config.connection {
         case .ssh(let ssh):

@@ -14,13 +14,18 @@ extension HostMetricsPresentation {
         return "up \(minutes)m"
     }
 
-    /// "412.3/1830.0 GB" storage label; nil when unavailable.
+    /// "412.3/930.0 GB" storage label, or "1.9/3.7 TB" once the disk is a
+    /// terabyte or more; nil when unavailable.
     static func storageLabel(_ metrics: HostMetricsPayload?) -> String? {
         guard let storage = metrics?.storage,
               let total = storage.totalMB, total > 0
         else { return nil }
         let used = storage.usedMB ?? 0
-        return String(format: "%.1f/%.1f GB", used / 1024, total / 1024)
+        let totalGB = total / 1024
+        if totalGB >= 1024 {
+            return String(format: "%.1f/%.1f TB", used / 1024 / 1024, totalGB / 1024)
+        }
+        return String(format: "%.1f/%.1f GB", used / 1024, totalGB)
     }
 
     /// "↓ 1.2 · ↑ 0.3 MB/s" network label; nil until the second sample.

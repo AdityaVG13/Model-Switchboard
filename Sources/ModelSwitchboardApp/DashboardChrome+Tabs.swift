@@ -13,8 +13,21 @@ extension DashboardSegmentedTabs {
                 }
             }
         } label: {
-            Text(label(option))
-                .font(.system(size: 11.5, weight: isOn ? .semibold : .regular))
+            // The hidden semibold copy reserves the selected width so the
+            // layout does not reflow when the selection moves.
+            ZStack {
+                Text(label(option))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .hidden()
+                Text(label(option))
+                    .font(.system(size: 11.5, weight: isOn ? .semibold : .regular))
+            }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                // No fixed horizontal padding: the layout hands every tab the
+                // same share of the leftover width, so padding shrinks evenly
+                // on a crowded strip instead of squeezing short labels ("All")
+                // down to an ellipsis.
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 5)
                 .frame(minHeight: 24)

@@ -21,7 +21,7 @@ extension BenchmarkService {
             "prompt_est_tokens": prompt.estimatedTokens,
             "prompt_tokens": promptTokens,
             "completion_tokens": completionTokens,
-            "ttft_ms": elapsedMS,
+            "ttft_ms": NSNull(),
             "total_ms": elapsedMS,
             "decode_tokens_per_sec": Double(completionTokens) / seconds,
             "e2e_tokens_per_sec": Double(promptTokens + completionTokens) / seconds,

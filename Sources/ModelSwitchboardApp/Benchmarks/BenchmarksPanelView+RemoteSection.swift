@@ -9,8 +9,8 @@ extension BenchmarksPanelView {
             if section.benchmark?.running == true {
                 remoteRunningNotice(section.name)
             }
-            summaryCard(latest, gatewayLabel: section.name)
-            rankedRows(latest, gatewayLabel: section.name)
+            summaryCard(latest, names: section.names)
+            rankedRows(latest, names: section.names)
         } else if section.benchmark?.running == true {
             sectionHeader(section.name.uppercased())
             remoteRunningNotice(section.name)

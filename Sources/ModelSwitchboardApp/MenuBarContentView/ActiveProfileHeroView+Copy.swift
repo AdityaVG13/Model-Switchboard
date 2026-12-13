@@ -26,6 +26,7 @@ extension ActiveProfileHeroView {
             }(),
             host: profile.host,
             port: profile.port,
+            remote: { if case .remote = context { true } else { false } }(),
             hidden: hideHostInfo
         )
     }

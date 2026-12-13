@@ -1,5 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
 
 extension SSHTunnelManager {
     /// Aligns per-model forwards with the given remote ports. Prefers mapping

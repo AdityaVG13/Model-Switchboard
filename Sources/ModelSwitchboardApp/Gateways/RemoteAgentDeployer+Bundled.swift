@@ -1,6 +1,4 @@
 import Foundation
-import ModelSwitchboardCore
-import OSLog
 
 extension RemoteAgentDeployer {
     static func bundledResource(_ name: String) -> URL {

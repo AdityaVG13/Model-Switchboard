@@ -11,8 +11,6 @@ extension MenuBarContentView {
             store: remoteStore,
             context: .remote(gatewayName: summary.name),
             hostMetrics: hostMetrics,
-            decodeTokensPerSecond: decodeTokensPerSecond(for: summary.profile.profile, in: remoteStore),
-            ttftMilliseconds: ttftMilliseconds(for: summary.profile.profile, in: remoteStore),
             reachableEndpointURL: runtime?.reachableEndpointURL(for: summary.profile),
             onOpenBenchmarks: { setInspectorPanel(.benchmarks) },
             theme: theme,

@@ -6,8 +6,9 @@ import ModelSwitchboardCore
 
 @Test func sshInvocationAlwaysEndsOptionsBeforeDestination() {
     let arguments = SSHInvocation.arguments(
-        to: SSHInvocation.Target(
-            destination: "gpuadmin@spark.local",
+        to: GatewayConfig.Connection.SSH(
+            sshUser: "gpuadmin",
+            sshHost: "spark.local",
             sshPort: 2222,
             identityFile: "~/.ssh/spark_ed25519",
             identityAgent: "/tmp/agent.sock"
@@ -32,7 +33,7 @@ import ModelSwitchboardCore
 
 @Test func sshInvocationOmitsDefaultPortAndEmptyIdentity() {
     let ssh = GatewayConfig.Connection.SSH(sshUser: "a", sshHost: "box", sshPort: 22)
-    let arguments = SSHInvocation.arguments(to: SSHInvocation.Target(ssh))
+    let arguments = SSHInvocation.arguments(to: ssh)
     #expect(!arguments.contains("-p"))
     #expect(!arguments.contains("-i"))
     #expect(!arguments.contains(where: { $0.hasPrefix("IdentityAgent=") }))

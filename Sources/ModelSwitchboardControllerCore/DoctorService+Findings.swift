@@ -16,13 +16,13 @@ extension DoctorService {
       ProfileDiagnostic(status: current, errors: result.errors, warnings: result.warnings))
     findings += result.errors.enumerated().map { index, message in
       DoctorFinding(
-        id: "profile-\\(profile.name)-error-\\(index + 1)", severity: .p1, subsystem: "profiles",
+        id: "profile-\(profile.name)-error-\(index + 1)", severity: .p1, subsystem: "profiles",
         message: message, evidence: profile.name, remediation: remediation(for: message)
       )
     }
     findings += result.warnings.enumerated().map { index, message in
       DoctorFinding(
-        id: "profile-\\(profile.name)-warning-\\(index + 1)", severity: .p2, subsystem: "profiles",
+        id: "profile-\(profile.name)-warning-\(index + 1)", severity: .p2, subsystem: "profiles",
         message: message, evidence: profile.name, remediation: remediation(for: message)
       )
     }

@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import ModelSwitchboardCore
 
 extension SSHTunnelManager {
     static func allocateLoopbackPort() -> UInt16 {

@@ -16,13 +16,4 @@ extension RemoteAgentDeployer {
         process.standardError = stderrPipe
         return (process, stdinPipe, stdoutPipe, stderrPipe)
     }
-
-    func armSSHDeadline(_ process: Process) {
-        let deadlineProcess = process
-        DispatchQueue.global().asyncAfter(deadline: .now() + sshDeadline) {
-            if deadlineProcess.isRunning {
-                deadlineProcess.terminate()
-            }
-        }
-    }
 }

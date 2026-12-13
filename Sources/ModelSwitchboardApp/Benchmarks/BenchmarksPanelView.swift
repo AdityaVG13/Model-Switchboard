@@ -7,6 +7,8 @@ struct BenchmarksPanelView: View {
     let cooldownEndsAt: Date?
     /// Latest results from remote gateway stores, labeled by gateway name.
     var remoteSections: [GatewayBenchmarkSection] = []
+    /// Dashboard names for This Mac's rows.
+    var localNames = BenchmarkRowNames()
     let theme: DashboardTheme
     let accent: Color
     let runBenchmark: () -> Void

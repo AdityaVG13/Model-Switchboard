@@ -1,13 +1,12 @@
 import Foundation
+import ModelSwitchboardCore
 
 extension SSHTunnelManager {
     func start() {
         guard !desiredActive else { return }
-        if configuration.isUnsafeDestination {
+        if configuration.hasUnsafeDestination {
             Task {
-                await transition(to: .failed(
-                    "SSH user/host cannot start with '-' (would be parsed as an ssh option)."
-                ))
+                await transition(to: .failed(GatewayConfig.Connection.SSH.unsafeDestinationMessage))
             }
             return
         }

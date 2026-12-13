@@ -7,7 +7,12 @@
 #   ./install-remote-agent.sh --tailscale    # bind the tailnet address + require token
 #   ./install-remote-agent.sh --tailscale --allow-unauthenticated
 #   ./install-remote-agent.sh --profiles-dir ~/models/profiles
+#   ./install-remote-agent.sh --upgrade      # new code, keep the running setup
 #   ./install-remote-agent.sh --uninstall
+#
+# --upgrade (what the Mac's Update button sends): replace the agent code and
+# restart it with the flags it already runs with -- bind mode, port, token
+# file. The bind flags passed alongside apply only when nothing is installed.
 #
 # Default: the agent binds 127.0.0.1 only; pair it with the app's SSH tunnel
 # so no ports are exposed. --tailscale binds the host's Tailscale address so
@@ -18,6 +23,7 @@ set -euo pipefail
 
 PORT=8877
 UNINSTALL=0
+UPGRADE=0
 TAILSCALE=0
 ALLOW_UNAUTH=0
 PROFILES_DIR_CLI=""
@@ -37,6 +43,8 @@ while [ $# -gt 0 ]; do
             PROFILES_DIR_CLI="$2"; shift 2 ;;
         --uninstall)
             UNINSTALL=1; shift ;;
+        --upgrade)
+            UPGRADE=1; shift ;;
         -h|--help)
             grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)
@@ -272,6 +280,10 @@ wait_for_agent_http() {
             log "Agent is answering on http://127.0.0.1:$PORT"
             return 0
         fi
+        if [ -n "${BIND_PROBE_HOST:-}" ] && agent_http_up "http://${BIND_PROBE_HOST}:$PORT/api/status"; then
+            log "Agent is answering on http://${BIND_PROBE_HOST}:$PORT"
+            return 0
+        fi
         if [ "$TAILSCALE" = "1" ]; then
             ts="$(tailscale ip -4 2>/dev/null | head -1 || true)"
             if [ -n "$ts" ] && agent_http_up "http://${ts}:$PORT/api/status"; then
@@ -298,6 +310,56 @@ maybe_enable_linger() {
     log "Tip: 'loginctl enable-linger $USER' keeps it running after logout."
 }
 
+# Value of a flag inside a flat flag string: `flag_value --port "$flags"`.
+flag_value() {
+    local want="$1"
+    # shellcheck disable=SC2086 # word-splitting the flag string is the point
+    set -- $2
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            "$want") printf '%s\n' "${2:-}"; return 0 ;;
+            "$want"=*) printf '%s\n' "${1#*=}"; return 0 ;;
+        esac
+        shift
+    done
+    return 1
+}
+
+# --upgrade: adopt the flags the installed agent already runs with, from the
+# systemd unit or (no systemd) the running process's own argv.
+EXISTING_FOUND=0
+EXISTING_SERVE_FLAGS=""
+RUNNING_AGENT_PIDS=""
+BIND_PROBE_HOST=""
+if [ "$UPGRADE" = "1" ]; then
+    if has_systemd; then
+        if [ -f "$UNIT_PATH" ] && grep -q '^ExecStart=.* serve' "$UNIT_PATH"; then
+            EXISTING_FOUND=1
+            EXISTING_SERVE_FLAGS="$(sed -n 's/^ExecStart=.* serve *//p' "$UNIT_PATH" | head -n 1)"
+        fi
+    else
+        RUNNING_AGENT_PIDS="$(pgrep -f "$INSTALL_ROOT/model_switchboard_agent.py" || true)"
+        for pid in $RUNNING_AGENT_PIDS; do
+            args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
+            case "$args" in
+                *" serve "*) EXISTING_FOUND=1; EXISTING_SERVE_FLAGS="${args#* serve }"; break ;;
+                *" serve") EXISTING_FOUND=1; break ;;
+            esac
+        done
+    fi
+fi
+
+if [ "$EXISTING_FOUND" = "1" ]; then
+    SERVE_FLAGS="$EXISTING_SERVE_FLAGS"
+    PORT="$(flag_value --port "$SERVE_FLAGS" || echo 8877)"
+    TAILSCALE=0
+    case " $SERVE_FLAGS " in *" --tailscale "*) TAILSCALE=1 ;; esac
+    # Only echo a token the agent actually uses; none means the Mac keeps
+    # whatever it already stores.
+    AUTH_TOKEN_FILE="$(flag_value --auth-token-file "$SERVE_FLAGS" || true)"
+    BIND_PROBE_HOST="$(flag_value --unsafe-bind "$SERVE_FLAGS" || flag_value --host "$SERVE_FLAGS" || true)"
+    log "Upgrade: keeping the agent's existing flags (${SERVE_FLAGS:-defaults})."
+else
 SERVE_FLAGS="--port $PORT"
 if [ "$TAILSCALE" = "1" ]; then
     SERVE_FLAGS="$SERVE_FLAGS --tailscale"
@@ -319,6 +381,7 @@ if [ "$TAILSCALE" = "1" ]; then
         fi
         SERVE_FLAGS="$SERVE_FLAGS --auth-token-file $AUTH_TOKEN_FILE"
     fi
+fi
 fi
 
 if has_systemd; then
@@ -345,6 +408,24 @@ EOF
     maybe_enable_linger
     if ! wait_for_agent_http; then
         die "agent service restarted but is not answering on port $PORT"
+    fi
+elif [ "$EXISTING_FOUND" = "1" ] && [ -n "$RUNNING_AGENT_PIDS" ]; then
+    # No systemd, but an agent was started by hand: replace it with the new
+    # code under the same flags, or Update would leave the old code serving.
+    # shellcheck disable=SC2086
+    kill $RUNNING_AGENT_PIDS 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        # shellcheck disable=SC2086
+        kill -0 $RUNNING_AGENT_PIDS 2>/dev/null || break
+        sleep 0.5
+    done
+    launcher=(nohup "$BIN_PATH" serve)
+    command -v setsid >/dev/null 2>&1 && launcher=(setsid "${launcher[@]}")
+    # shellcheck disable=SC2086
+    "${launcher[@]}" $SERVE_FLAGS </dev/null >/tmp/model-switchboard-agent.log 2>&1 &
+    log "Restarted the agent ($SERVE_FLAGS); log: /tmp/model-switchboard-agent.log"
+    if ! wait_for_agent_http; then
+        die "agent restarted but is not answering on port $PORT"
     fi
 else
     log "systemd not available; start the agent manually:"

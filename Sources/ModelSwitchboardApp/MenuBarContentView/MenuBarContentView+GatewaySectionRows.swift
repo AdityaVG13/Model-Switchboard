@@ -7,6 +7,7 @@ extension MenuBarContentView {
         RemoteGatewaySectionView(
             runtime: runtime,
             filter: profileFilter,
+            filterAliases: filterAliases,
             excludeProfileIDs: remoteHeroProfileIDsByGateway[runtime.id] ?? [],
             hostMetrics: hostMetricsMonitor.entry(forGatewayID: runtime.id).metrics,
             agentStale: {

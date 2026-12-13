@@ -132,7 +132,8 @@ private func sparkMetrics(
         """#.utf8)
     )
     #expect(HostMetricsPresentation.uptimeLabel(metrics) == "up 3d 4h")
-    #expect(HostMetricsPresentation.storageLabel(metrics) == "412.4/1831.4 GB")
+    // Terabyte-class disks read in TB ("1949.3/3755.0 GB" was hard to scan).
+    #expect(HostMetricsPresentation.storageLabel(metrics) == "0.4/1.8 TB")
     #expect(HostMetricsPresentation.networkLabel(metrics) == "↓ 1.2 · ↑ 0.3 MB/s")
     let tailnet = HostMetricsPresentation.tailnetLabel(metrics)
     #expect(tailnet?.label == "TAILNET OK")

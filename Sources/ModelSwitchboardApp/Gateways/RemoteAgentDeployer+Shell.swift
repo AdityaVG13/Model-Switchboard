@@ -15,15 +15,13 @@ extension RemoteAgentDeployer {
 
     /// Machine-readable `AUTH_TOKEN=` line only (installer always emits it).
     nonisolated static func extractAuthToken(from output: String) -> String? {
-        let lines = output.split(whereSeparator: \.isNewline).map {
-            String($0).whitespaceTrimmed
-        }
-        for line in lines {
-            if line.hasPrefix("AUTH_TOKEN="), line.count > "AUTH_TOKEN=".count,
-               let value = String(line.dropFirst("AUTH_TOKEN=".count)).nonEmptyTrimmed {
-                return value
+        output
+            .split(whereSeparator: \.isNewline)
+            .map { String($0).whitespaceTrimmed }
+            .compactMap { line -> String? in
+                guard line.hasPrefix("AUTH_TOKEN=") else { return nil }
+                return String(line.dropFirst("AUTH_TOKEN=".count)).nonEmptyTrimmed
             }
-        }
-        return nil
+            .first
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import ModelSwitchboardCore
 
 extension BenchmarksPanelView {
-    func rankedRows(_ latest: BenchmarkLatestReport, gatewayLabel: String?) -> some View {
+    func rankedRows(_ latest: BenchmarkLatestReport, names: BenchmarkRowNames) -> some View {
         let rows = BenchmarkMetricFormatting.sortedRowsForDisplay(latest.rows)
         let maxDecode = max(rows.compactMap(\.decodeTokensPerSec).max() ?? 1, 1)
 
@@ -14,7 +14,7 @@ extension BenchmarksPanelView {
                 .padding(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
 
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                rankedRow(row, isTop: index == 0, maxDecode: maxDecode, gatewayLabel: gatewayLabel)
+                rankedRow(row, isTop: index == 0, maxDecode: maxDecode, names: names)
             }
         }
         .padding(.horizontal, 10)

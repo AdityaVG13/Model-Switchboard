@@ -5,18 +5,22 @@ extension RemoteAgentDeployer {
     func installerInvocation(
         remotePort: Int,
         useTailscale: Bool,
-        profilesDirectory: String?
+        profilesDirectory: String?,
+        upgrade: Bool = false
     ) -> (prefix: String, flags: String) {
-        var installerFlags = "--port \(remotePort)" + (useTailscale ? " --tailscale" : "")
+        var flags = ["--port \(remotePort)"]
+        if useTailscale { flags.append("--tailscale") }
+        // --upgrade keeps the host's bind/port/token; other flags apply only on first install.
+        if upgrade { flags.append("--upgrade") }
         var remotePrefix = ""
         if let trimmed = profilesDirectory.nonEmptyTrimmed {
-            // Prefer env so arbitrary paths (spaces, quotes) stay out of argv parsing.
+            // Env, not argv, so spaces and quotes in the path stay out of shell parsing.
             remotePrefix =
                 "MODEL_SWITCHBOARD_PROFILES_DIR=\(Self.shellSingleQuoted(trimmed)) "
             if Self.isSimpleShellPath(trimmed) {
-                installerFlags += " --profiles-dir \(trimmed)"
+                flags.append("--profiles-dir \(trimmed)")
             }
         }
-        return (remotePrefix, installerFlags)
+        return (remotePrefix, flags.joined(separator: " "))
     }
 }

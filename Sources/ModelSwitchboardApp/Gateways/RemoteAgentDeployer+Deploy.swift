@@ -8,24 +8,23 @@ extension RemoteAgentDeployer {
     func deploy(
         to ssh: GatewayConfig.Connection.SSH,
         useTailscale: Bool = false,
-        profilesDirectory: String? = nil
+        profilesDirectory: String? = nil,
+        upgrade: Bool = false
     ) async throws -> Result {
         guard resourcesAvailable else { throw DeployError.missingResources }
         if ssh.hasUnsafeDestination {
             throw DeployError.sshFailed(
                 step: "validate",
-                message: "SSH user/host cannot start with '-' (would be parsed as an ssh option)."
+                message: GatewayConfig.Connection.SSH.unsafeDestinationMessage
             )
         }
         let installerData = try Data(contentsOf: installerURL)
         try await pushAgentModules(to: ssh)
-
-        // 2. Run the installer from stdin: no files land anywhere except the
-        //    agent's own install root.
         let invocation = installerInvocation(
             remotePort: ssh.remotePort,
             useTailscale: useTailscale,
-            profilesDirectory: profilesDirectory
+            profilesDirectory: profilesDirectory,
+            upgrade: upgrade
         )
         let output = try await runSSH(
             ssh: ssh,
