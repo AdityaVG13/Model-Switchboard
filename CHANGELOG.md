@@ -2,7 +2,7 @@
 
 Changes since [2.1.0](https://github.com/AdityaVG13/Model-Switchboard/releases/tag/v2.1.0). See the [release history](https://github.com/AdityaVG13/Model-Switchboard/releases) for earlier versions.
 
-## [2.1.1]
+## [2.2.0]
 
 ### Added
 

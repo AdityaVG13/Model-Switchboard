@@ -114,7 +114,7 @@ from discovery import (  # noqa: E402
     status_dict_from_discovery,
 )
 
-AGENT_VERSION = "2.1.1"
+AGENT_VERSION = "2.2.0"
 
 MINIMUM_TOKEN_BYTES = 16
 
