@@ -48,4 +48,46 @@ struct ControllerServiceManagerTests {
         #expect(!ControllerServiceManager.controllerIsStale(processStartedAt: started, binaryChangedAt: started.addingTimeInterval(-60)))
         #expect(!ControllerServiceManager.controllerIsStale(processStartedAt: nil, binaryChangedAt: started))
     }
+
+    /// After an in-place reinstall, BTM can keep reporting `.enabled` while
+    /// launchd no longer has the job loaded. Recovery must re-register (not
+    /// kickstart) when missing from launchd and fall back to detached launch if
+    /// still unreachable, and kickstart without detached launch when loaded.
+    @Test func enabledButUnreachableControllerRecoversViaReregisterOrKickstart() async {
+        let manager = ControllerServiceManager()
+
+        var unloadedSteps: [String] = []
+        await manager.recoverEnabledUnreachableController(
+            isLaunchdLoaded: { false },
+            kickstart: { unloadedSteps.append("kickstart") },
+            reregister: { unloadedSteps.append("reregister") },
+            waitForReachable: { _ in false },
+            launchDetached: { unloadedSteps.append("detached") }
+        )
+        #expect(unloadedSteps == ["reregister", "detached"])
+
+        var loadedSteps: [String] = []
+        await manager.recoverEnabledUnreachableController(
+            isLaunchdLoaded: { true },
+            kickstart: { loadedSteps.append("kickstart") },
+            reregister: { loadedSteps.append("reregister") },
+            waitForReachable: { _ in true },
+            launchDetached: { loadedSteps.append("detached") }
+        )
+        #expect(loadedSteps == ["kickstart"])
+
+        struct StubError: Error {}
+        var failedReregisterSteps: [String] = []
+        await manager.recoverEnabledUnreachableController(
+            isLaunchdLoaded: { false },
+            kickstart: { failedReregisterSteps.append("kickstart") },
+            reregister: {
+                failedReregisterSteps.append("reregister")
+                throw StubError()
+            },
+            waitForReachable: { _ in false },
+            launchDetached: { failedReregisterSteps.append("detached") }
+        )
+        #expect(failedReregisterSteps == ["reregister", "detached"])
+    }
 }

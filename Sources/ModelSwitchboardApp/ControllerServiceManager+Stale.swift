@@ -2,7 +2,11 @@ import Darwin
 import Foundation
 
 extension ControllerServiceManager {
-    static let controllerAgentLabel = "io.modelswitchboard.controller"
+    nonisolated static let controllerAgentLabel = "io.modelswitchboard.controller"
+
+    nonisolated static func controllerAgentServiceTarget(uid: uid_t = getuid()) -> String {
+        "gui/\(uid)/\(controllerAgentLabel)"
+    }
 
     /// A DMG drag-upgrade swaps the app bundle, but macOS keeps the KeepAlive
     /// controller agent running the binary it started with, so the board
@@ -11,7 +15,7 @@ extension ControllerServiceManager {
     /// onto the new binary. `install.sh` does the same for source installs.
     func restartControllerAgentIfStale() async {
         guard let binary = bundle.controllerBinaryURL else { return }
-        let target = "gui/\(getuid())/\(Self.controllerAgentLabel)"
+        let target = Self.controllerAgentServiceTarget()
         let stale: Bool = await Task.detached {
             guard let output = Self.launchctl(["print", target]),
                   let pid = Self.launchdPID(fromPrint: output)
